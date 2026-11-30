@@ -19,7 +19,6 @@ import {
   CreditCard,
   GraduationCap,
   Building,
-  FileText,
   X,
   Globe,
   MapPin,
@@ -50,7 +49,6 @@ const baseNavItems = [
   },
   { id: 'nav-analytics', label: 'Analytics', href: '/admin-analytics', icon: TrendingUp },
   { id: 'nav-menu', label: 'Menu Management', href: '/admin-menu', icon: UtensilsCrossed },
-  { id: 'nav-cms', label: 'CMS & Page Content', href: '/admin-cms', icon: FileText },
   { id: 'nav-settings', label: 'Settings', href: '/admin-settings', icon: Settings },
 ];
 

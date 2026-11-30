@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import AdminLayout from '@/app/admin-dashboard/components/AdminLayout';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail, isSuperAdminEmail } from '@/lib/adminAuth';
@@ -37,7 +38,8 @@ import {
 } from '@/lib/cms-legal-defaults';
 
 export default function AdminCmsPage() {
-  const { user } = useAuth();
+  const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState<'homepage' | 'faq' | 'privacy' | 'terms' | 'emails' | 'other'>('homepage');
   const [homeSubTab, setHomeSubTab] = useState<'hero' | 'how' | 'why' | 'testimonials'>('hero');
   const [termsSubTab, setTermsSubTab] = useState<'service' | 'business'>('service');
@@ -45,6 +47,13 @@ export default function AdminCmsPage() {
   
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  // Strictly restrict CMS to Super Admins only: redirect standard admins to /admin-dashboard
+  useEffect(() => {
+    if (!authLoading && (!user || !isSuperAdminEmail(user.email))) {
+      router.replace('/admin-dashboard');
+    }
+  }, [user, authLoading, router]);
 
   // Comprehensive CMS Content State with Production Defaults
   const [content, setContent] = useState<any>({
@@ -358,6 +367,14 @@ export default function AdminCmsPage() {
     }
   };
 
+  if (authLoading || (!user || !isSuperAdminEmail(user.email))) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50 text-muted-foreground">
+        <RefreshCw className="animate-spin mr-2" size={20} /> Verifying administrative permissions...
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <AdminLayout activeRoute="/admin-cms">
@@ -431,7 +448,7 @@ export default function AdminCmsPage() {
               </button>
             ))}
 
-            {/* Direct Link to Locations CMS Module (Super Admin Exclusive) */}
+            {/* Direct Link to Locations CMS Module (Super Admin Exclusive) - temporarily hidden, restore anytime
             {isSuperAdminEmail(user?.email) && (
               <div className="pt-2 border-t border-border">
                 <a
@@ -458,6 +475,7 @@ export default function AdminCmsPage() {
                 </a>
               </div>
             )}
+            */}
           </div>
 
           {/* Right Editor Body (9 Columns) */}

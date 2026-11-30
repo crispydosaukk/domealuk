@@ -391,6 +391,7 @@ export default function SuperAdminDashboardClient() {
           <span>Executive Overview</span>
         </Link>
 
+        {/* Locations CMS Tab (temporarily hidden, restore anytime)
         <Link
           href="/admin-locations"
           className="px-4 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 bg-white text-gray-700 hover:bg-gray-100 border border-border"
@@ -401,6 +402,7 @@ export default function SuperAdminDashboardClient() {
             Super
           </span>
         </Link>
+        */}
 
         <Link
           href="/admin-seo"
@@ -466,9 +468,9 @@ export default function SuperAdminDashboardClient() {
 
       {currentTab === 'overview' && (
         <div className="space-y-6">
-          {/* Executive Super Admin Exclusive Modules Banner (Locations CMS & SEO Suite) */}
+          {/* Executive Super Admin Exclusive Modules Banner (SEO Suite & Locations CMS) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Locations CMS Card */}
+            {/* Locations CMS Card (temporarily hidden, restore anytime)
             <div className="bg-gradient-to-br from-[#1E3B2B] to-[#12241A] rounded-2xl p-5 text-white border border-[#C39B54]/30 shadow-md relative overflow-hidden group">
               <div className="absolute top-0 right-0 w-32 h-32 bg-[#C39B54]/10 rounded-full blur-2xl pointer-events-none" />
               <div className="flex items-start justify-between">
@@ -498,9 +500,10 @@ export default function SuperAdminDashboardClient() {
                 </Link>
               </div>
             </div>
+            */}
 
             {/* SEO & AI Ranking Card */}
-            <div className="bg-gradient-to-br from-[#1E3B2B] to-[#12241A] rounded-2xl p-5 text-white border border-[#C39B54]/30 shadow-md relative overflow-hidden group">
+            <div className="col-span-full md:col-span-2 bg-gradient-to-br from-[#1E3B2B] to-[#12241A] rounded-2xl p-5 text-white border border-[#C39B54]/30 shadow-md relative overflow-hidden group">
               <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
               <div className="flex items-start justify-between">
                 <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-[#C39B54] border border-white/10">
@@ -622,7 +625,9 @@ export default function SuperAdminDashboardClient() {
                 { label: 'Analytics', href: '/admin-analytics', icon: TrendingUp, desc: 'Revenue & cohorts' },
                 { label: 'Menu Management', href: '/admin-menu', icon: UtensilsCrossed, desc: 'Dishes & categories' },
                 { label: 'CMS Editor', href: '/admin-cms', icon: FileText, desc: 'Banners & page text' },
+                /* Locations CMS hidden (restore anytime)
                 { label: 'Locations CMS', href: '/admin-locations', icon: MapPin, desc: 'London routes & SEO' },
+                */
                 { label: 'SEO & AI Ranking', href: '/admin-seo', icon: Globe, desc: 'Metadata & keywords' },
                 { label: 'Settings', href: '/admin-settings', icon: Settings, desc: 'Slots & business rules' },
               ].map((m, mIdx) => {
