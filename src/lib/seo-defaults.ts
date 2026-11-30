@@ -789,7 +789,6 @@ export const DEFAULT_SEO_SETTINGS: SeoSettings = {
     '/api/*',
     '/basket',
     '/checkout-order-confirmation-screen',
-    '/debug-menu',
     '/order-history',
     '/order-menu-management-screen',
     '/reset-password',
