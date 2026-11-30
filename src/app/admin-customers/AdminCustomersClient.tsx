@@ -46,7 +46,7 @@ export default function AdminCustomersClient() {
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'cancelled' | 'onetime'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'cancelled' | 'onetime' | 'registered'>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const { user } = useAuth();
@@ -294,6 +294,9 @@ export default function AdminCustomersClient() {
   const oneTimeCustomers = enriched.filter(
     (c) => c.subscriptionStatus === 'none' && c.orderCount > 0
   ).length;
+  const registeredOnlyUsers = enriched.filter(
+    (c) => c.orderCount === 0
+  ).length;
 
   const totalSubscriptionOrdersPlaced = enriched.reduce(
     (sum, c) => sum + c.subscriptionOrders.length,
@@ -312,6 +315,7 @@ export default function AdminCustomersClient() {
     if (statusFilter === 'cancelled' && u.subscriptionStatus !== 'cancelled') return false;
     if (statusFilter === 'onetime' && (u.subscriptionStatus !== 'none' || u.orderCount === 0))
       return false;
+    if (statusFilter === 'registered' && u.orderCount !== 0) return false;
 
     // Search query
     const s = search.toLowerCase().trim();
@@ -500,6 +504,24 @@ export default function AdminCustomersClient() {
               {oneTimeCustomers}
             </span>
           </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('registered')}
+            className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              statusFilter === 'registered'
+                ? 'bg-blue-700 text-white shadow-xs font-bold'
+                : 'text-slate-600 hover:text-blue-800'
+            }`}
+          >
+            <span>Registered (No Orders)</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                statusFilter === 'registered' ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-800'
+              }`}
+            >
+              {registeredOnlyUsers}
+            </span>
+          </button>
         </div>
 
         {/* Search */}
@@ -609,6 +631,11 @@ export default function AdminCustomersClient() {
                           <XCircle size={13} className="text-rose-600 shrink-0" />
                           <span>Plan Cancelled</span>
                         </span>
+                      ) : u.orderCount === 0 ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1.5 rounded-lg whitespace-nowrap">
+                          <UserCheck size={13} className="text-blue-600 shrink-0" />
+                          <span>Registered (No Orders Yet)</span>
+                        </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-100/90 border border-slate-200 px-2.5 py-1.5 rounded-lg whitespace-nowrap">
                           <Package size={13} className="text-slate-500 shrink-0" />
@@ -697,6 +724,8 @@ export default function AdminCustomersClient() {
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : u.subscriptionStatus === 'cancelled'
                                 ? 'bg-rose-100 text-rose-800'
+                                : u.orderCount === 0
+                                ? 'bg-blue-100 text-blue-800'
                                 : 'bg-slate-100 text-slate-700'
                             }`}
                           >
@@ -704,6 +733,8 @@ export default function AdminCustomersClient() {
                               ? 'Active Plan'
                               : u.subscriptionStatus === 'cancelled'
                               ? 'Cancelled Plan'
+                              : u.orderCount === 0
+                              ? 'No Orders Placed Yet'
                               : 'One-Time / No Plan'}
                           </span>
                         </div>
