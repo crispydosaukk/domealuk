@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail } from '@/lib/adminAuth';
+import { isOrderCountableInRevenue } from '@/lib/orderHelpers';
 
 const RevenueChart = dynamic(() => import('@/app/admin-dashboard/components/RevenueChart'), {
   ssr: false,
@@ -46,20 +47,21 @@ export default function AdminAnalyticsClient() {
     return () => unsub();
   }, [user]);
 
-  const totalRevenue = orders
+  const validOrders = orders.filter((o) => isOrderCountableInRevenue(o));
+  const totalRevenue = validOrders
     .filter((o) => o.status === 'Delivered')
     .reduce((s, o) => s + (o.total || 0), 0);
-  const totalOrders = orders.length;
-  const delivered = orders.filter((o) => o.status === 'Delivered').length;
+  const totalOrders = validOrders.length;
+  const delivered = validOrders.filter((o) => o.status === 'Delivered').length;
   const cancelled = orders.filter((o) => o.status === 'Cancelled').length;
-  const pending = orders.filter((o) => !['Delivered', 'Cancelled'].includes(o.status || '')).length;
-  const uniqueCustomers = new Set(orders.map((o) => o.userId)).size;
+  const pending = validOrders.filter((o) => !['Delivered', 'Cancelled'].includes(o.status || '')).length;
+  const uniqueCustomers = new Set(validOrders.map((o) => o.userId)).size;
   const avgOrderValue = delivered > 0 ? totalRevenue / delivered : 0;
   const deliveryRate = totalOrders > 0 ? ((delivered / totalOrders) * 100).toFixed(1) : '0';
 
   // Top items analysis
   const itemMap: Record<string, { count: number; revenue: number }> = {};
-  orders.forEach((o) => {
+  validOrders.forEach((o) => {
     o.items?.forEach((item: any) => {
       if (!itemMap[item.name]) itemMap[item.name] = { count: 0, revenue: 0 };
       itemMap[item.name].count += item.qty || 1;
@@ -73,7 +75,7 @@ export default function AdminAnalyticsClient() {
   // Orders per day of week
   const dayMap: Record<string, number> = { Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0, Sun: 0 };
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  orders.forEach((o) => {
+  validOrders.forEach((o) => {
     if (o.createdAt?.toDate) {
       const d = dayNames[o.createdAt.toDate().getDay()];
       dayMap[d] = (dayMap[d] || 0) + 1;

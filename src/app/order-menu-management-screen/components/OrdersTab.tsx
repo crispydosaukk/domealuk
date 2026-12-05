@@ -26,6 +26,13 @@ import {
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail } from '@/lib/adminAuth';
+import {
+  isOrderPaid,
+  isOrderCountableInRevenue,
+  isRenewalOrder,
+  isSubscriptionOrder,
+  isActiveSubscriptionPlan,
+} from '@/lib/orderHelpers';
 
 const statusOptions = [
   'All',
@@ -237,8 +244,8 @@ export default function OrdersTab() {
       o.id.toLowerCase().includes(search.toLowerCase());
     const matchStatus = statusFilter === 'All' || o.status === statusFilter;
 
-    const isRenewal = Boolean(o.stripeInvoiceId);
-    const isSub = Boolean(o.stripeSubscriptionId || o.subscriptionFrequency);
+    const isRenewal = isRenewalOrder(o);
+    const isSub = isSubscriptionOrder(o);
     const isCancelled = o.subscriptionStatus === 'cancelled' || o.status === 'Cancelled';
 
     let matchType = true;
@@ -571,7 +578,7 @@ export default function OrdersTab() {
               : 'bg-white text-emerald-800 border border-emerald-200 hover:bg-emerald-50'
           }`}
         >
-          <span>🔁 Subscriptions ({orders.filter((o) => o.stripeSubscriptionId || o.subscriptionFrequency).length})</span>
+          <span>🔁 Subscriptions ({orders.filter((o) => isSubscriptionOrder(o)).length})</span>
         </button>
         <button
           onClick={() => {
@@ -584,7 +591,7 @@ export default function OrdersTab() {
               : 'bg-white text-purple-800 border border-purple-200 hover:bg-purple-50'
           }`}
         >
-          <span>🔁 Auto-Renewals ({orders.filter((o) => o.stripeInvoiceId).length})</span>
+          <span>🔁 Auto-Renewals ({orders.filter((o) => isRenewalOrder(o)).length})</span>
         </button>
         <button
           onClick={() => {
@@ -610,7 +617,7 @@ export default function OrdersTab() {
               : 'bg-white text-amber-800 border border-amber-200 hover:bg-amber-50'
           }`}
         >
-          <span>📦 One-Time ({orders.filter((o) => !o.stripeSubscriptionId && !o.subscriptionFrequency).length})</span>
+          <span>📦 One-Time ({orders.filter((o) => !isSubscriptionOrder(o)).length})</span>
         </button>
       </div>
 
@@ -668,7 +675,7 @@ export default function OrdersTab() {
                     </td>
                     <td className="px-4 py-3 min-w-[210px]">
                       <div className="flex flex-col gap-1">
-                        {order.stripeInvoiceId ? (
+                        {isRenewalOrder(order) ? (
                           <span className="inline-flex items-center gap-1 w-fit text-[11px] font-bold bg-purple-50 text-purple-800 border border-purple-200 px-2 py-0.5 rounded-md">
                             <span>🔁</span> Auto-Renewal Cycle
                           </span>
@@ -725,7 +732,12 @@ export default function OrdersTab() {
                         : order.deliveryDate || formatDate(order.createdAt)}
                     </td>
                     <td className="px-4 py-3 font-700 tabular-nums whitespace-nowrap">
-                      £{(order.total || 0).toFixed(2)}
+                      <div>£{(order.total || 0).toFixed(2)}</div>
+                      {!isOrderPaid(order) && order.paymentMethod !== 'pay-cod' && (
+                        <span className="inline-block text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded mt-0.5">
+                          Unpaid
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
                       <div className="relative inline-flex items-center">
@@ -842,7 +854,7 @@ export default function OrdersTab() {
                     <span>📦</span> Package & Subscription Plan Chosen
                   </h3>
                   <div className="flex items-center gap-2">
-                    {selectedOrder.stripeInvoiceId && (
+                    {isRenewalOrder(selectedOrder) && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-800 bg-purple-100 text-purple-800 border border-purple-300 px-2.5 py-0.5 rounded-full">
                         <span>🔁</span> Auto-Renewal Cycle
                       </span>
@@ -895,14 +907,16 @@ export default function OrdersTab() {
                       (selectedOrder.address?.phone && o.address?.phone === selectedOrder.address.phone) ||
                       (selectedOrder.customerEmail && (o.customerEmail === selectedOrder.customerEmail || o.email === selectedOrder.customerEmail))
                   );
-                  const subCount = customerOrders.filter((o) => o.stripeSubscriptionId || o.subscriptionFrequency).length;
-                  const renewalCount = customerOrders.filter((o) => o.stripeInvoiceId).length;
+                  const validCustomerOrders = customerOrders.filter((o) => isOrderCountableInRevenue(o));
+                  const unpaidCount = customerOrders.filter((o) => !isOrderPaid(o) && o.status !== 'Cancelled' && o.paymentMethod !== 'pay-cod').length;
+                  const subCount = validCustomerOrders.filter((o) => isSubscriptionOrder(o)).length;
+                  const renewalCount = validCustomerOrders.filter((o) => isRenewalOrder(o)).length;
 
                   return (
-                    <div className="mt-3 pt-3 border-t border-emerald-200/80 flex items-center justify-between text-xs">
+                    <div className="mt-3 pt-3 border-t border-emerald-200/80 flex items-center justify-between text-xs gap-2 flex-wrap">
                       <span className="text-emerald-900 font-bold">Customer Order History:</span>
                       <span className="text-emerald-800 font-extrabold bg-emerald-100/90 px-2.5 py-0.5 rounded-md">
-                        {customerOrders.length} total orders ({subCount} plan orders, {renewalCount} renewals)
+                        {validCustomerOrders.length} confirmed ({subCount} plan, {renewalCount} renewals){unpaidCount > 0 ? ` · ${unpaidCount} unpaid` : ''}
                       </span>
                     </div>
                   );
@@ -989,6 +1003,10 @@ export default function OrdersTab() {
                       ) : selectedOrder.status === 'Pending Payment' || selectedOrder.subscriptionStatus === 'pending_payment' ? (
                         <span className="inline-flex items-center text-[10px] font-800 bg-amber-50 text-amber-700 px-2.5 py-0.5 rounded border border-amber-200">
                           Awaiting Payment Confirmation
+                        </span>
+                      ) : selectedOrder.status === 'Cancelled' && !isOrderPaid(selectedOrder) ? (
+                        <span className="inline-flex items-center text-[10px] font-800 bg-gray-100 text-gray-600 px-2.5 py-0.5 rounded border border-gray-200">
+                          Cancelled (Unpaid)
                         </span>
                       ) : selectedOrder.paymentMethod === 'pay-cod' ? (
                         <span className="inline-flex items-center text-[10px] font-800 bg-amber-50 text-amber-700 px-2.5 py-0.5 rounded border border-amber-200">
@@ -1164,7 +1182,9 @@ export default function OrdersTab() {
                   </div>
                 )}
                 <div className="flex justify-between text-base font-800 border-t border-border/50 pt-3">
-                  <span className="text-[#1E3B2B]">Total Amount Paid</span>
+                  <span className="text-[#1E3B2B]">
+                    {isOrderPaid(selectedOrder) ? 'Total Amount Paid' : 'Total Amount'}
+                  </span>
                   <span className="text-primary tabular-nums text-lg">
                     £{(selectedOrder.total || 0).toFixed(2)}
                   </span>
@@ -1183,9 +1203,7 @@ export default function OrdersTab() {
             </div>
 
             <div className="p-5 border-t border-border bg-gray-50 flex flex-col sm:flex-row gap-3 shrink-0">
-              {Boolean(selectedOrder.subscriptionFrequency || selectedOrder.isSubscription || selectedOrder.stripeSubscriptionId || selectedOrder.isRenewal) &&
-                selectedOrder.subscriptionStatus !== 'cancelled' &&
-                selectedOrder.status !== 'Cancelled' && (
+              {isActiveSubscriptionPlan(selectedOrder) && (
                   <button
                     type="button"
                     disabled={cancellingSubId === selectedOrder.id}

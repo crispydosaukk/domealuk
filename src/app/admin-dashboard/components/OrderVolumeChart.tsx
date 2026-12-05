@@ -1,5 +1,6 @@
 'use client';
 import React, { useMemo } from 'react';
+import { isOrderCountableInRevenue } from '@/lib/orderHelpers';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 
 const CustomTooltip = ({
@@ -41,6 +42,7 @@ export default function OrderVolumeChart({ orders = [] }: { orders?: any[] }) {
     }
 
     orders.forEach((o) => {
+      if (!isOrderCountableInRevenue(o)) return;
       if (!o.createdAt?.toDate) return;
       const d = o.createdAt.toDate();
       const dateStr = new Date(d.getTime() - d.getTimezoneOffset() * 60000)

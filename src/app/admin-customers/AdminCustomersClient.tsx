@@ -26,6 +26,13 @@ import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail } from '@/lib/adminAuth';
+import {
+  isOrderPaid,
+  isOrderCountableInRevenue,
+  isOrderSpentByCustomer,
+  isRenewalOrder,
+  isSubscriptionOrder,
+} from '@/lib/orderHelpers';
 
 const getEpochTime = (val: any): number => {
   if (!val) return 0;
@@ -46,7 +53,7 @@ export default function AdminCustomersClient() {
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'cancelled' | 'onetime' | 'registered'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'cancelled' | 'onetime' | 'unpaid' | 'registered'>('all');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const { user } = useAuth();
@@ -187,49 +194,57 @@ export default function AdminCustomersClient() {
 
     userOrders.sort((a, b) => getEpochTime(b.createdAt) - getEpochTime(a.createdAt));
 
-    const totalSpent = userOrders.reduce((s, o) => s + (o.total || 0), 0);
-    const latestOrder = userOrders[0];
+    // Separate valid/paid orders from unpaid/failed checkout attempts
+    const validOrders = userOrders.filter((o) => isOrderCountableInRevenue(o));
+    const paidOrders = userOrders.filter((o) => isOrderSpentByCustomer(o));
+    const totalSpent = paidOrders.reduce((s, o) => s + (o.total || 0), 0);
+    const latestOrder = validOrders[0] || userOrders[0];
 
-    // Accurate subscription order classification:
-    // A subscription order has stripeSubscriptionId OR stripeInvoiceId OR is active with subscription frequency
-    const subscriptionOrders = userOrders.filter(
-      (o) => o.stripeSubscriptionId || o.stripeInvoiceId || (o.subscriptionStatus === 'active' && o.subscriptionFrequency)
-    );
-    const renewalOrders = userOrders.filter((o) => o.stripeInvoiceId);
-    const oneTimeOrders = userOrders.filter(
-      (o) => !o.stripeSubscriptionId && !o.stripeInvoiceId && o.subscriptionStatus !== 'active'
-    );
+    // Accurate subscription order classification across both Stripe and Worldpay plans:
+    // Exclude abandoned/failed checkouts from confirmed subscription orders.
+    const subscriptionOrders = validOrders.filter((o) => isSubscriptionOrder(o));
+    const renewalOrders = paidOrders.filter((o) => isRenewalOrder(o));
+    const oneTimeOrders = validOrders.filter((o) => !isSubscriptionOrder(o));
+    const unpaidOrders = userOrders.filter((o) => !isOrderPaid(o) && o.status !== 'Cancelled' && o.paymentMethod !== 'pay-cod');
 
     const hasSubscription = subscriptionOrders.length > 0;
-    const latestSubOrder = subscriptionOrders[0];
+    const latestSubOrder = subscriptionOrders[0] || userOrders.find((o) => isSubscriptionOrder(o));
 
-    let subscriptionStatus: 'active' | 'cancelled' | 'past_due' | 'none' = 'none';
+    let subscriptionStatus: 'active' | 'cancelled' | 'past_due' | 'unpaid' | 'none' = 'none';
     if (hasSubscription) {
-      if (userOrders.some((o) => o.subscriptionStatus === 'active' || o.stripeSubscriptionId)) {
+      if (validOrders.some((o) => o.subscriptionStatus === 'active' || o.stripeSubscriptionId)) {
         subscriptionStatus = 'active';
-      } else if (userOrders.some((o) => o.subscriptionStatus === 'cancelled' || o.status === 'Cancelled')) {
+      } else if (validOrders.some((o) => o.subscriptionStatus === 'cancelled')) {
         subscriptionStatus = 'cancelled';
-      } else if (userOrders.some((o) => o.subscriptionStatus === 'past_due')) {
+      } else if (validOrders.some((o) => o.subscriptionStatus === 'past_due')) {
         subscriptionStatus = 'past_due';
       } else if (latestSubOrder?.subscriptionStatus && latestSubOrder.subscriptionStatus !== 'none') {
         subscriptionStatus = latestSubOrder.subscriptionStatus;
       } else {
         subscriptionStatus = 'active';
       }
+    } else if (userOrders.some((o) => o.subscriptionStatus === 'cancelled' || o.status === 'Cancelled')) {
+      if (userOrders.some((o) => isSubscriptionOrder(o))) {
+        subscriptionStatus = 'cancelled';
+      } else if (validOrders.length === 0) {
+        subscriptionStatus = 'unpaid';
+      }
+    } else if (validOrders.length === 0 && userOrders.length > 0) {
+      subscriptionStatus = 'unpaid';
     }
 
     const subscriptionFrequency =
       latestSubOrder?.subscriptionFrequency || (hasSubscription ? 'Delivery every 1 Week' : null);
     const stripeSubscriptionId = latestSubOrder?.stripeSubscriptionId || null;
 
-    // Items ordered breakdown across all orders
+    // Items ordered breakdown across confirmed/paid orders only
     const itemMap: Record<
       string,
       { name: string; totalQty: number; timesOrdered: number; lastOrdered: any }
     > = {};
     let totalItemsQuantity = 0;
 
-    userOrders.forEach((o) => {
+    validOrders.forEach((o) => {
       (o.items || []).forEach((item: any) => {
         const name = item.name || 'Meal Plan';
         const qty = Number(item.qty) || 1;
@@ -269,6 +284,9 @@ export default function AdminCustomersClient() {
       resolvedPhone,
       resolvedAddress,
       orderCount: userOrders.length,
+      paidOrderCount: paidOrders.length,
+      validOrderCount: validOrders.length,
+      unpaidOrderCount: unpaidOrders.length,
       totalSpent,
       latestOrder,
       orders: userOrders,
@@ -292,7 +310,10 @@ export default function AdminCustomersClient() {
   const activeSubscribers = enriched.filter((c) => c.subscriptionStatus === 'active').length;
   const cancelledSubscribers = enriched.filter((c) => c.subscriptionStatus === 'cancelled').length;
   const oneTimeCustomers = enriched.filter(
-    (c) => c.subscriptionStatus === 'none' && c.orderCount > 0
+    (c) => c.subscriptionStatus === 'none' && c.validOrderCount > 0
+  ).length;
+  const unpaidOnlyCustomers = enriched.filter(
+    (c) => c.subscriptionStatus === 'unpaid'
   ).length;
   const registeredOnlyUsers = enriched.filter(
     (c) => c.orderCount === 0
@@ -313,8 +334,9 @@ export default function AdminCustomersClient() {
     // Status Filter
     if (statusFilter === 'active' && u.subscriptionStatus !== 'active') return false;
     if (statusFilter === 'cancelled' && u.subscriptionStatus !== 'cancelled') return false;
-    if (statusFilter === 'onetime' && (u.subscriptionStatus !== 'none' || u.orderCount === 0))
+    if (statusFilter === 'onetime' && (u.subscriptionStatus !== 'none' || u.validOrderCount === 0))
       return false;
+    if (statusFilter === 'unpaid' && u.subscriptionStatus !== 'unpaid') return false;
     if (statusFilter === 'registered' && u.orderCount !== 0) return false;
 
     // Search query
@@ -506,6 +528,24 @@ export default function AdminCustomersClient() {
           </button>
           <button
             type="button"
+            onClick={() => setStatusFilter('unpaid')}
+            className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              statusFilter === 'unpaid'
+                ? 'bg-amber-600 text-white shadow-xs font-bold'
+                : 'text-slate-600 hover:text-amber-800'
+            }`}
+          >
+            <span>Unpaid Checkouts</span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                statusFilter === 'unpaid' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
+              }`}
+            >
+              {unpaidOnlyCustomers}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => setStatusFilter('registered')}
             className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
               statusFilter === 'registered'
@@ -631,6 +671,11 @@ export default function AdminCustomersClient() {
                           <XCircle size={13} className="text-rose-600 shrink-0" />
                           <span>Plan Cancelled</span>
                         </span>
+                      ) : u.subscriptionStatus === 'unpaid' ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200/90 px-2.5 py-1.5 rounded-lg whitespace-nowrap shadow-2xs">
+                          <Package size={13} className="text-amber-600 shrink-0" />
+                          <span>Unpaid Checkout</span>
+                        </span>
                       ) : u.orderCount === 0 ? (
                         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1.5 rounded-lg whitespace-nowrap">
                           <UserCheck size={13} className="text-blue-600 shrink-0" />
@@ -686,8 +731,8 @@ export default function AdminCustomersClient() {
                       <span className="font-black text-slate-900 text-sm tabular-nums">
                         £{u.totalSpent.toFixed(2)}
                       </span>
-                      <span className="text-[10px] text-slate-400 font-medium">
-                        lifetime
+                      <span className={`text-[10px] font-medium ${u.paidOrderCount === 0 && u.orderCount > 0 ? 'text-amber-600 font-bold' : 'text-slate-400'}`}>
+                        {u.paidOrderCount === 0 && u.orderCount > 0 ? 'unpaid' : 'lifetime'}
                       </span>
                     </div>
 
@@ -724,6 +769,8 @@ export default function AdminCustomersClient() {
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : u.subscriptionStatus === 'cancelled'
                                 ? 'bg-rose-100 text-rose-800'
+                                : u.subscriptionStatus === 'unpaid'
+                                ? 'bg-amber-100 text-amber-800'
                                 : u.orderCount === 0
                                 ? 'bg-blue-100 text-blue-800'
                                 : 'bg-slate-100 text-slate-700'
@@ -733,6 +780,8 @@ export default function AdminCustomersClient() {
                               ? 'Active Plan'
                               : u.subscriptionStatus === 'cancelled'
                               ? 'Cancelled Plan'
+                              : u.subscriptionStatus === 'unpaid'
+                              ? 'Unpaid / Abandoned'
                               : u.orderCount === 0
                               ? 'No Orders Placed Yet'
                               : 'One-Time / No Plan'}
@@ -832,8 +881,10 @@ export default function AdminCustomersClient() {
                         </div>
                         <div className="space-y-2.5 text-xs">
                           <div className="flex justify-between items-center">
-                            <span className="text-slate-500 font-medium">Total Lifetime Orders:</span>
-                            <span className="font-extrabold text-slate-900">{u.orderCount} orders</span>
+                            <span className="text-slate-500 font-medium">Total Paid Orders:</span>
+                            <span className="font-extrabold text-slate-900">
+                              {u.paidOrderCount} paid{u.unpaidOrderCount > 0 ? ` (${u.unpaidOrderCount} unpaid)` : ''}
+                            </span>
                           </div>
                           <div className="flex justify-between items-center">
                             <span className="text-slate-500 font-medium">Total Revenue Spent:</span>
@@ -927,10 +978,9 @@ export default function AdminCustomersClient() {
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                               {u.orders.map((o: any) => {
-                                const isRenewal = Boolean(o.stripeInvoiceId);
-                                const isSubscription = Boolean(
-                                  o.stripeSubscriptionId || (o.subscriptionStatus === 'active' && o.subscriptionFrequency)
-                                );
+                                const isRenewal = isRenewalOrder(o);
+                                const isSubscription = isSubscriptionOrder(o);
+                                const isUnpaid = !isOrderPaid(o);
                                 return (
                                   <tr key={o.id} className="hover:bg-slate-50/80 transition-colors">
                                     <td className="px-4 py-3 font-extrabold text-primary">
@@ -952,7 +1002,7 @@ export default function AdminCustomersClient() {
                                         </span>
                                       ) : isSubscription ? (
                                         <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded">
-                                          <span>📦</span> Plan Sign-up
+                                          <span>📦</span> Plan {isUnpaid ? '(Unpaid)' : 'Sign-up'}
                                         </span>
                                       ) : (
                                         <span className="inline-flex items-center gap-1 text-[10px] font-medium bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded">
@@ -984,8 +1034,10 @@ export default function AdminCustomersClient() {
                                         className={`text-[10px] font-extrabold px-2 py-0.5 rounded ${
                                           o.status === 'Delivered'
                                             ? 'bg-emerald-100 text-emerald-800'
-                                            : o.status === 'Cancelled'
+                                            : o.status === 'Cancelled' || o.status === 'Payment Failed'
                                             ? 'bg-rose-100 text-rose-700'
+                                            : o.status === 'Pending Payment'
+                                            ? 'bg-amber-100 text-amber-800'
                                             : o.status === 'Confirmed'
                                             ? 'bg-purple-100 text-purple-800'
                                             : 'bg-blue-100 text-blue-800'

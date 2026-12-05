@@ -1,0 +1,104 @@
+/**
+ * Shared helpers for consistently determining order payment state, revenue
+ * eligibility, and subscription classification across customer and admin views.
+ */
+
+export function isOrderUnpaid(order: any): boolean {
+  if (!order) return true;
+  if (
+    order.status === 'Pending Payment' ||
+    order.status === 'Payment Failed' ||
+    order.paymentStatus === 'failed' ||
+    order.paymentStatus === 'pending' ||
+    order.paymentStatus === 'unpaid' ||
+    order.subscriptionStatus === 'pending_payment' ||
+    order.subscriptionStatus === 'payment_failed'
+  ) {
+    return true;
+  }
+  if (order.status === 'Cancelled' && order.paymentStatus !== 'paid') {
+    return true;
+  }
+  if (order.paymentMethod === 'pay-cod' && order.status !== 'Delivered') {
+    return order.paymentStatus !== 'paid';
+  }
+  if (order.paymentStatus === 'paid') {
+    return false;
+  }
+  const activePaidStatuses = [
+    'Order Received',
+    'Confirmed',
+    'Preparing',
+    'Out for Delivery',
+    'Delivered',
+  ];
+  return !activePaidStatuses.includes(order.status);
+}
+
+export function isOrderPaid(order: any): boolean {
+  return !isOrderUnpaid(order);
+}
+
+/**
+ * Returns true if the order represents confirmed/accepted business revenue
+ * (excludes Pending Payment, Payment Failed, and Cancelled orders).
+ */
+export function isOrderCountableInRevenue(order: any): boolean {
+  if (!order) return false;
+  if (
+    order.status === 'Cancelled' ||
+    order.status === 'Pending Payment' ||
+    order.status === 'Payment Failed' ||
+    order.paymentStatus === 'failed' ||
+    order.paymentStatus === 'pending' ||
+    order.paymentStatus === 'unpaid' ||
+    order.subscriptionStatus === 'pending_payment' ||
+    order.subscriptionStatus === 'payment_failed'
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Returns true if an order represents actual money paid by the customer
+ * (online paid orders or delivered/paid COD orders, excluding cancelled/unpaid).
+ */
+export function isOrderSpentByCustomer(order: any): boolean {
+  if (!order) return false;
+  if (order.status === 'Cancelled') return false;
+  return isOrderPaid(order);
+}
+
+export function isRenewalOrder(order: any): boolean {
+  return Boolean(order?.stripeInvoiceId || order?.isRenewal);
+}
+
+export function isSubscriptionOrder(order: any): boolean {
+  if (!order) return false;
+  return Boolean(
+    order.stripeSubscriptionId ||
+      order.stripeInvoiceId ||
+      order.isRenewal ||
+      order.isSubscription ||
+      (order.subscriptionFrequency && order.subscriptionFrequency !== 'none')
+  );
+}
+
+export function isActiveSubscriptionPlan(order: any): boolean {
+  if (!order) return false;
+  if (
+    order.status === 'Pending Payment' ||
+    order.status === 'Payment Failed' ||
+    order.status === 'Cancelled' ||
+    order.subscriptionStatus === 'pending_payment' ||
+    order.subscriptionStatus === 'payment_failed' ||
+    order.subscriptionStatus === 'cancelled'
+  ) {
+    return false;
+  }
+  return Boolean(
+    order.subscriptionStatus === 'active' ||
+      (order.stripeSubscriptionId && order.subscriptionStatus !== 'cancelled')
+  );
+}

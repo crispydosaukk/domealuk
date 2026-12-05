@@ -22,6 +22,7 @@ import {
   CreditCard,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { isOrderPaid } from '@/lib/orderHelpers';
 import { collection, query, where, onSnapshot, doc, updateDoc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { toast } from 'sonner';
@@ -533,7 +534,7 @@ export default function OrderHistoryClient() {
                               </div>
                             )}
                             <div className="flex justify-between font-800 text-sm border-t border-border/40 pt-1.5">
-                              <span>Total {order.paymentStatus === 'paid' || ['Order Received', 'Confirmed', 'Preparing', 'Out for Delivery', 'Delivered'].includes(order.status) ? 'Paid' : 'Due'}</span>
+                              <span>{isOrderPaid(order) ? 'Total Paid' : 'Total Amount'}</span>
                               <span className="text-primary tabular-nums">
                                 £{(order.total || 0).toFixed(2)}
                               </span>

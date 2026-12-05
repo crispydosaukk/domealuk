@@ -15,6 +15,7 @@ import { collection, onSnapshot, query, orderBy, getDoc, doc } from 'firebase/fi
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail } from '@/lib/adminAuth';
+import { isOrderPaid, isOrderCountableInRevenue } from '@/lib/orderHelpers';
 
 const defaultSlotNames: Record<string, string> = {
   'slot-1': 'Morning',
@@ -87,7 +88,7 @@ export default function AdminPaymentsClient() {
     let activeSubscriptions = 0;
 
     orders.forEach((o) => {
-      if (o.status === 'Cancelled' || o.status === 'Pending Payment') return;
+      if (!isOrderCountableInRevenue(o)) return;
       const orderTotal = o.total || 0;
       const orderWallet = o.walletApplied || 0;
 
@@ -356,8 +357,13 @@ export default function AdminPaymentsClient() {
                   const isCard = o.paymentMethod !== 'pay-cod';
                   const isWorldpay = o.paymentMethod === 'worldpay' || !o.stripeSubscriptionId;
                   const isCancelled = o.status === 'Cancelled';
+                  const isFailedPayment =
+                    o.status === 'Payment Failed' ||
+                    o.paymentStatus === 'failed' ||
+                    o.subscriptionStatus === 'payment_failed';
                   const isPendingPayment =
-                    o.status === 'Pending Payment' && o.paymentStatus !== 'paid';
+                    (o.status === 'Pending Payment' || o.subscriptionStatus === 'pending_payment') &&
+                    o.paymentStatus !== 'paid';
 
                   return (
                     <tr key={o.id} className="hover:bg-muted/40 transition-colors">
@@ -408,7 +414,11 @@ export default function AdminPaymentsClient() {
 
                       {/* Status */}
                       <td className="px-4 py-3 whitespace-nowrap">
-                        {isCancelled ? (
+                        {isFailedPayment ? (
+                          <span className="inline-flex items-center text-[10px] font-800 bg-red-100 text-red-700 px-2.5 py-0.5 rounded-full">
+                            Payment Failed (Unpaid)
+                          </span>
+                        ) : isCancelled ? (
                           <span className="inline-flex items-center text-[10px] font-800 bg-red-100 text-red-600 px-2 py-0.5 rounded-full">
                             Cancelled (Refunded/Stopped)
                           </span>
@@ -560,7 +570,15 @@ export default function AdminPaymentsClient() {
                   <div>
                     <p className="text-xs text-muted-foreground font-600">Payment Status</p>
                     <p className="mt-1">
-                      {selectedOrder.status === 'Cancelled' ? (
+                      {selectedOrder.status === 'Payment Failed' || selectedOrder.paymentStatus === 'failed' || selectedOrder.subscriptionStatus === 'payment_failed' ? (
+                        <span className="inline-flex items-center text-[10px] font-800 bg-red-100 text-red-700 px-2.5 py-0.5 rounded border border-red-200">
+                          Payment Declined / Failed (No money debited)
+                        </span>
+                      ) : selectedOrder.status === 'Pending Payment' || selectedOrder.subscriptionStatus === 'pending_payment' ? (
+                        <span className="inline-flex items-center text-[10px] font-800 bg-amber-50 text-amber-700 px-2.5 py-0.5 rounded border border-amber-200">
+                          Awaiting Payment Confirmation
+                        </span>
+                      ) : selectedOrder.status === 'Cancelled' ? (
                         <span className="inline-flex items-center text-[10px] font-800 bg-red-100 text-red-600 px-2.5 py-0.5 rounded border border-red-200">
                           Cancelled / Stopped
                         </span>
@@ -730,7 +748,9 @@ export default function AdminPaymentsClient() {
                   </div>
                 )}
                 <div className="flex justify-between text-base font-800 border-t border-border/50 pt-3">
-                  <span className="text-[#1E3B2B]">Total Amount Paid</span>
+                  <span className="text-[#1E3B2B]">
+                    {isOrderPaid(selectedOrder) ? 'Total Amount Paid' : 'Total Amount'}
+                  </span>
                   <span className="text-primary tabular-nums text-lg">
                     £{(selectedOrder.total || 0).toFixed(2)}
                   </span>

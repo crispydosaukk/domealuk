@@ -46,6 +46,7 @@ import { collection, query, orderBy, limit, onSnapshot, getDoc, doc, updateDoc }
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 import { isSuperAdminEmail } from '@/lib/adminAuth';
+import { isOrderCountableInRevenue } from '@/lib/orderHelpers';
 import SuperAdminStaffManagement from './SuperAdminStaffManagement';
 import SuperAdminSystemControls from './SuperAdminSystemControls';
 import SuperAdminAuditLogs from './SuperAdminAuditLogs';
@@ -66,6 +67,8 @@ const statusColors: Record<string, string> = {
   Preparing: 'bg-amber-100 text-amber-800 border-amber-200',
   Confirmed: 'bg-purple-100 text-purple-700 border-purple-200',
   Pending: 'bg-yellow-100 text-yellow-800 border-yellow-200',
+  'Pending Payment': 'bg-amber-100 text-amber-800 border-amber-200',
+  'Payment Failed': 'bg-red-100 text-red-700 border-red-200',
   Cancelled: 'bg-red-100 text-red-600 border-red-200',
 };
 
@@ -76,6 +79,8 @@ const ORDER_STATUS_OPTIONS = [
   'Out for Delivery',
   'Delivered',
   'Cancelled',
+  'Pending Payment',
+  'Payment Failed',
 ];
 
 const defaultSlotNames: Record<string, string> = {
@@ -229,30 +234,30 @@ export default function SuperAdminDashboardClient() {
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
 
-  const ordersToday = liveOrders.filter(
+  const validLiveOrders = liveOrders.filter((o) => isOrderCountableInRevenue(o));
+
+  const ordersToday = validLiveOrders.filter(
     (o) => o.createdAt && o.createdAt.toDate && o.createdAt.toDate() >= todayStart
   );
   const revenueToday = ordersToday.reduce((sum, o) => sum + (o.total || 0), 0);
-  const pendingOrders = liveOrders.filter((o) =>
+  const pendingOrders = validLiveOrders.filter((o) =>
     ['Order Received', 'Preparing', 'Pending'].includes(o.status || 'Order Received')
   );
-  const uniqueCustomers = new Set(liveOrders.map((o) => o.userId)).size;
+  const uniqueCustomers = new Set(validLiveOrders.map((o) => o.userId)).size;
 
   const activeSubsCount = new Set(
-    liveOrders
+    validLiveOrders
       .filter((o) => (o.stripeSubscriptionId || o.subscriptionFrequency) && o.subscriptionStatus === 'active')
       .map((o) => o.userId || o.customerEmail || o.email)
   ).size;
 
   const cancelledSubsCount = new Set(
     liveOrders
-      .filter((o) => o.subscriptionStatus === 'cancelled' || o.status === 'Cancelled')
+      .filter((o) => o.subscriptionStatus === 'cancelled' || (o.status === 'Cancelled' && o.subscriptionFrequency))
       .map((o) => o.userId || o.customerEmail || o.email)
   ).size;
 
-  const totalGrossRevenue = liveOrders
-    .filter((o) => o.status !== 'Cancelled')
-    .reduce((sum, o) => sum + (o.total || 0), 0);
+  const totalGrossRevenue = validLiveOrders.reduce((sum, o) => sum + (o.total || 0), 0);
 
   // Core 5 Bento KPI cards matching screenshot + 2 Super Admin exclusive cards
   const kpiCards = [
@@ -698,7 +703,7 @@ export default function SuperAdminDashboardClient() {
 
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-gray-900">
-                          {order.customerName || order.userName || 'Guest Customer'}
+                          {order.customerName || order.address?.fullName || order.userName || 'Guest Customer'}
                         </div>
                         <div className="text-[11px] text-gray-400">
                           {order.customerEmail || order.email || '—'}
@@ -993,7 +998,7 @@ export default function SuperAdminDashboardClient() {
                   <div>
                     <span className="text-gray-400 block text-[10px] uppercase font-bold">Customer</span>
                     <span className="font-bold text-gray-900 text-sm">
-                      {selectedOrder.customerName || selectedOrder.userName || 'Guest Customer'}
+                      {selectedOrder.customerName || selectedOrder.address?.fullName || selectedOrder.userName || 'Guest Customer'}
                     </span>
                     <div className="text-gray-500 text-[11px] mt-0.5">
                       {selectedOrder.customerEmail || selectedOrder.email || 'No email provided'}

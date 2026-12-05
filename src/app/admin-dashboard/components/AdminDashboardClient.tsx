@@ -18,6 +18,7 @@ import { collection, query, orderBy, limit, onSnapshot, getDoc, doc } from 'fire
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail } from '@/lib/adminAuth';
+import { isOrderPaid, isOrderCountableInRevenue } from '@/lib/orderHelpers';
 import TestMenuToggleCard from '@/components/admin/TestMenuToggleCard';
 
 const OrderVolumeChart = dynamic(() => import('./OrderVolumeChart'), { ssr: false });
@@ -30,6 +31,8 @@ const statusColors: Record<string, string> = {
   Preparing: 'bg-amber-100 text-amber-700',
   Confirmed: 'bg-purple-100 text-purple-700',
   Pending: 'bg-yellow-100 text-yellow-700',
+  'Pending Payment': 'bg-amber-100 text-amber-800',
+  'Payment Failed': 'bg-red-100 text-red-700',
   Cancelled: 'bg-red-100 text-red-600',
 };
 
@@ -88,21 +91,22 @@ export default function AdminDashboardClient() {
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
 
-  const ordersToday = liveOrders.filter((o) => o.createdAt && o.createdAt.toDate() >= todayStart);
+  const validOrders = liveOrders.filter((o) => isOrderCountableInRevenue(o));
+  const ordersToday = validOrders.filter((o) => o.createdAt && o.createdAt.toDate() >= todayStart);
   const revenueToday = ordersToday.reduce((sum, o) => sum + (o.total || 0), 0);
-  const pendingOrders = liveOrders.filter((o) =>
+  const pendingOrders = validOrders.filter((o) =>
     ['Order Received', 'Preparing', 'Pending'].includes(o.status || 'Order Received')
   );
-  const uniqueCustomers = new Set(liveOrders.map((o) => o.userId)).size;
+  const uniqueCustomers = new Set(validOrders.map((o) => o.userId)).size;
 
   const activeSubsCount = new Set(
-    liveOrders
+    validOrders
       .filter((o) => (o.stripeSubscriptionId || o.subscriptionFrequency) && o.subscriptionStatus === 'active')
       .map((o) => o.userId || o.customerEmail || o.email)
   ).size;
   const cancelledSubsCount = new Set(
     liveOrders
-      .filter((o) => o.subscriptionStatus === 'cancelled' || o.status === 'Cancelled')
+      .filter((o) => o.subscriptionStatus === 'cancelled' || (o.status === 'Cancelled' && o.subscriptionFrequency))
       .map((o) => o.userId || o.customerEmail || o.email)
   ).size;
 
@@ -482,7 +486,19 @@ export default function AdminDashboardClient() {
                   <div>
                     <p className="text-xs text-muted-foreground font-600">Payment Status</p>
                     <p className="mt-1">
-                      {selectedOrder.paymentMethod === 'pay-cod' ? (
+                      {selectedOrder.status === 'Payment Failed' || selectedOrder.paymentStatus === 'failed' || selectedOrder.subscriptionStatus === 'payment_failed' ? (
+                        <span className="inline-flex items-center text-[10px] font-800 bg-red-50 text-red-700 px-2.5 py-0.5 rounded border border-red-200">
+                          Payment Declined / Failed (No money debited)
+                        </span>
+                      ) : selectedOrder.status === 'Pending Payment' || selectedOrder.subscriptionStatus === 'pending_payment' ? (
+                        <span className="inline-flex items-center text-[10px] font-800 bg-amber-50 text-amber-700 px-2.5 py-0.5 rounded border border-amber-200">
+                          Awaiting Payment Confirmation
+                        </span>
+                      ) : selectedOrder.status === 'Cancelled' && !isOrderPaid(selectedOrder) ? (
+                        <span className="inline-flex items-center text-[10px] font-800 bg-gray-100 text-gray-600 px-2.5 py-0.5 rounded border border-gray-200">
+                          Cancelled (Unpaid)
+                        </span>
+                      ) : selectedOrder.paymentMethod === 'pay-cod' ? (
                         <span className="inline-flex items-center text-[10px] font-800 bg-amber-50 text-amber-700 px-2.5 py-0.5 rounded border border-amber-200">
                           Pending Cash Delivery
                         </span>
@@ -503,6 +519,14 @@ export default function AdminDashboardClient() {
                       ) : selectedOrder.subscriptionStatus === 'cancelled' ? (
                         <span className="inline-flex items-center text-[10px] font-800 bg-gray-100 text-gray-500 px-2.5 py-0.5 rounded border border-gray-200">
                           Cancelled
+                        </span>
+                      ) : selectedOrder.subscriptionStatus === 'payment_failed' || selectedOrder.status === 'Payment Failed' ? (
+                        <span className="inline-flex items-center text-[10px] font-800 bg-red-50 text-red-700 px-2.5 py-0.5 rounded border border-red-200">
+                          Payment Failed
+                        </span>
+                      ) : selectedOrder.subscriptionStatus === 'pending_payment' || selectedOrder.status === 'Pending Payment' ? (
+                        <span className="inline-flex items-center text-[10px] font-800 bg-amber-50 text-amber-700 px-2.5 py-0.5 rounded border border-amber-200">
+                          Pending Payment
                         </span>
                       ) : selectedOrder.subscriptionStatus === 'cod' ? (
                         <span className="inline-flex items-center text-[10px] font-800 bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded border border-blue-200">
@@ -648,7 +672,9 @@ export default function AdminDashboardClient() {
                   </div>
                 )}
                 <div className="flex justify-between text-base font-800 border-t border-border/50 pt-3">
-                  <span className="text-[#1E3B2B]">Total Amount Paid</span>
+                  <span className="text-[#1E3B2B]">
+                    {isOrderPaid(selectedOrder) ? 'Total Amount Paid' : 'Total Amount'}
+                  </span>
                   <span className="text-primary tabular-nums text-lg">
                     £{(selectedOrder.total || 0).toFixed(2)}
                   </span>
