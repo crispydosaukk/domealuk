@@ -42,8 +42,9 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import { collection, query, orderBy, limit, onSnapshot, getDoc, doc, updateDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { collection, query, orderBy, limit, onSnapshot, getDoc, getDocs, doc } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
+import { adminUpdateDoc } from '@/lib/adminFirestore';
 import { useAuth } from '@/context/AuthContext';
 import { isSuperAdminEmail } from '@/lib/adminAuth';
 import { isOrderCountableInRevenue } from '@/lib/orderHelpers';
@@ -113,10 +114,14 @@ export default function SuperAdminDashboardClient() {
   });
   const [savingOrder, setSavingOrder] = useState(false);
   const [slotNames, setSlotNames] = useState<Record<string, string>>(defaultSlotNames);
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   useEffect(() => {
-    if (!user || !isSuperAdminEmail(user.email)) return;
+    const activeUser = user || auth?.currentUser;
+    if (!activeUser || !isSuperAdminEmail(activeUser.email)) {
+      if (!authLoading) setLoading(false);
+      return;
+    }
 
     // Fetch dynamic slot configuration
     const fetchSlots = async () => {
@@ -135,10 +140,12 @@ export default function SuperAdminDashboardClient() {
     };
     fetchSlots();
 
+    let isMounted = true;
     const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(100));
     const unsub = onSnapshot(
       q,
       (snap) => {
+        if (!isMounted) return;
         const fetched = snap.docs.map((d) => ({
           id: d.id,
           ...d.data(),
@@ -146,31 +153,52 @@ export default function SuperAdminDashboardClient() {
         setLiveOrders(fetched);
         setLoading(false);
       },
-      (err) => {
+      async (err) => {
         console.warn('SuperAdminDashboardClient orders snapshot handled:', err.message);
-        setLoading(false);
+        try {
+          const fallbackSnap = await getDocs(query(collection(db, 'orders'), limit(100)));
+          if (!isMounted) return;
+          const fetched = fallbackSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort((a: any, b: any) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+          setLiveOrders(fetched);
+        } catch (fallbackErr) {
+          console.warn('Fallback orders fetch failed:', fallbackErr);
+        } finally {
+          if (isMounted) setLoading(false);
+        }
       }
     );
 
-    return () => unsub();
-  }, [user]);
+    return () => {
+      isMounted = false;
+      unsub();
+    };
+  }, [user, authLoading]);
 
   // Open Edit Modal for a given order
   const handleOpenOrderModal = (order: any, startInEditMode = false) => {
+    const addr = order.address || order.deliveryAddress || {};
+    const dateValue =
+      order.deliveryDate ||
+      (Array.isArray(order.deliveryDates) && order.deliveryDates.length > 0
+        ? order.deliveryDates.join(', ')
+        : '');
+
     setSelectedOrder(order);
     setIsEditingOrder(startInEditMode);
     setEditFormData({
       status: order.status || 'Order Received',
-      deliveryDate: order.deliveryDate || '',
+      deliveryDate: dateValue,
       deliverySlot: order.deliverySlot || 'slot-1',
       total: order.total !== undefined ? order.total : 0,
-      customerName: order.customerName || order.userName || '',
+      customerName: order.customerName || order.userName || 'Guest Customer',
       customerEmail: order.customerEmail || order.email || '',
-      customerPhone: order.customerPhone || order.phone || '',
-      addressLine1: order.deliveryAddress?.addressLine1 || order.deliveryAddress?.street || '',
-      city: order.deliveryAddress?.city || 'London',
-      postcode: order.deliveryAddress?.postcode || '',
-      instructions: order.deliveryAddress?.instructions || order.specialInstructions || '',
+      customerPhone: order.customerPhone || order.phone || addr.phone || '',
+      addressLine1: addr.addressLine1 || addr.street || addr.addressLine2 || '',
+      city: addr.city || 'London',
+      postcode: addr.postcode || '',
+      instructions: addr.instructions || order.notes || order.deliveryInstructions || order.specialInstructions || '',
       adminNotes: order.adminNotes || '',
     });
   };
@@ -178,9 +206,9 @@ export default function SuperAdminDashboardClient() {
   // Direct Inline Status Update from Table
   const handleInlineStatusChange = async (orderId: string, newStatus: string) => {
     try {
-      await updateDoc(doc(db, 'orders', orderId), {
+      await adminUpdateDoc('orders', orderId, {
         status: newStatus,
-        updatedAt: new Date(),
+        updatedAt: new Date().toISOString(),
         updatedBy: user?.email || 'Super Admin',
       });
       toast.success(`Order #${orderId.slice(0, 8)} status updated to ${newStatus}`);
@@ -195,33 +223,59 @@ export default function SuperAdminDashboardClient() {
     if (!selectedOrder) return;
     setSavingOrder(true);
     try {
-      const orderRef = doc(db, 'orders', selectedOrder.id);
+      const parsedDates = (editFormData.deliveryDate || '')
+        .split(',')
+        .map((d: string) => d.trim())
+        .filter(Boolean);
+
+      const updatedAddress = {
+        ...(selectedOrder.address || {}),
+        ...(editFormData.customerName && editFormData.customerName !== 'Guest Customer'
+          ? { fullName: editFormData.customerName }
+          : {}),
+        phone: editFormData.customerPhone,
+        addressLine1: editFormData.addressLine1,
+        city: editFormData.city,
+        postcode: editFormData.postcode,
+        instructions: editFormData.instructions,
+      };
+
+      const updatedDeliveryAddress = {
+        ...(selectedOrder.deliveryAddress || {}),
+        addressLine1: editFormData.addressLine1,
+        city: editFormData.city,
+        postcode: editFormData.postcode,
+        instructions: editFormData.instructions,
+      };
+
       const updatedFields: any = {
         status: editFormData.status,
         deliveryDate: editFormData.deliveryDate,
+        deliveryDates: parsedDates,
         deliverySlot: editFormData.deliverySlot,
         total: parseFloat(editFormData.total) || 0,
         customerName: editFormData.customerName,
+        userName: editFormData.customerName,
         customerEmail: editFormData.customerEmail,
+        email: editFormData.customerEmail,
         customerPhone: editFormData.customerPhone,
+        phone: editFormData.customerPhone,
+        notes: editFormData.instructions,
         adminNotes: editFormData.adminNotes,
-        updatedAt: new Date(),
+        updatedAt: new Date().toISOString(),
         lastEditedBy: user?.email || 'Super Admin',
-        deliveryAddress: {
-          ...(selectedOrder.deliveryAddress || {}),
-          addressLine1: editFormData.addressLine1,
-          city: editFormData.city,
-          postcode: editFormData.postcode,
-          instructions: editFormData.instructions,
-        },
+        address: updatedAddress,
+        deliveryAddress: updatedDeliveryAddress,
       };
 
-      await updateDoc(orderRef, updatedFields);
+      await adminUpdateDoc('orders', selectedOrder.id, updatedFields);
       toast.success(`Order #${selectedOrder.id.slice(0, 8)} updated successfully!`);
-      setSelectedOrder({
+      const mergedOrder = {
         ...selectedOrder,
         ...updatedFields,
-      });
+      };
+      setSelectedOrder(mergedOrder);
+      setLiveOrders((prev) => prev.map((o) => (o.id === selectedOrder.id ? mergedOrder : o)));
       setIsEditingOrder(false);
     } catch (err: any) {
       console.error('Error saving order edits:', err);
@@ -695,7 +749,23 @@ export default function SuperAdminDashboardClient() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {liveOrders.slice(0, 10).map((order) => (
+                  {loading && liveOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
+                        <div className="inline-flex items-center gap-2">
+                          <span className="w-4 h-4 border-2 border-[#1E3B2B] border-t-transparent rounded-full animate-spin" />
+                          <span>Loading live orders...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : liveOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-xs text-muted-foreground">
+                        No orders found yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    liveOrders.slice(0, 10).map((order) => (
                     <tr key={order.id} className="hover:bg-gray-50/70 transition-colors">
                       <td className="py-3.5 px-4 font-mono font-bold text-gray-900">
                         #{order.id.slice(0, 8).toUpperCase()}
@@ -711,7 +781,12 @@ export default function SuperAdminDashboardClient() {
                       </td>
 
                       <td className="py-3.5 px-4 text-gray-600">
-                        <div>{order.deliveryDate || 'Standard Delivery'}</div>
+                        <div>
+                          {order.deliveryDate ||
+                            (Array.isArray(order.deliveryDates) && order.deliveryDates.length > 0
+                              ? order.deliveryDates.join(', ')
+                              : 'Standard Delivery')}
+                        </div>
                         <div className="text-[11px] text-[#8C6B28] font-semibold">
                           {slotNames[order.deliverySlot] || order.deliverySlot || 'Standard Slot'}
                         </div>
@@ -757,7 +832,8 @@ export default function SuperAdminDashboardClient() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -767,9 +843,9 @@ export default function SuperAdminDashboardClient() {
 
       {/* Executive Order Details & Edit Modal */}
       {selectedOrder && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl p-6 max-w-xl w-full space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto border border-border">
-            <div className="flex items-center justify-between border-b border-border pb-3">
+        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-3 sm:p-6 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-xl w-full shadow-2xl max-h-[88vh] flex flex-col overflow-hidden border border-border">
+            <div className="flex items-center justify-between border-b border-border px-6 py-4 shrink-0 bg-white">
               <div className="flex items-center gap-2">
                 <div className="w-9 h-9 rounded-xl bg-[#1E3B2B]/10 text-[#1E3B2B] flex items-center justify-center">
                   {isEditingOrder ? <Edit size={18} /> : <Eye size={18} />}
@@ -786,7 +862,7 @@ export default function SuperAdminDashboardClient() {
               <div className="flex items-center gap-2">
                 {!isEditingOrder ? (
                   <button
-                    onClick={() => setIsEditingOrder(true)}
+                    onClick={() => handleOpenOrderModal(selectedOrder, true)}
                     className="px-3 py-1.5 rounded-xl bg-[#1E3B2B] text-white text-xs font-bold flex items-center gap-1.5 hover:bg-[#284f3a] transition-all cursor-pointer shadow-xs"
                   >
                     <Edit size={13} />
@@ -809,6 +885,7 @@ export default function SuperAdminDashboardClient() {
               </div>
             </div>
 
+            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
             {/* Editable Mode Form */}
             {isEditingOrder ? (
               <div className="space-y-4 text-xs">
@@ -1003,6 +1080,11 @@ export default function SuperAdminDashboardClient() {
                     <div className="text-gray-500 text-[11px] mt-0.5">
                       {selectedOrder.customerEmail || selectedOrder.email || 'No email provided'}
                     </div>
+                    {(selectedOrder.customerPhone || selectedOrder.phone || selectedOrder.address?.phone) && (
+                      <div className="text-gray-500 text-[11px] mt-0.5">
+                        {selectedOrder.customerPhone || selectedOrder.phone || selectedOrder.address?.phone}
+                      </div>
+                    )}
                   </div>
                   <div className="text-right">
                     <span className="text-gray-400 block text-[10px] uppercase font-bold">Total Amount</span>
@@ -1025,7 +1107,10 @@ export default function SuperAdminDashboardClient() {
                   <div className="p-3 bg-gray-50 rounded-xl border border-border">
                     <span className="text-gray-400 block text-[10px] uppercase font-bold">Delivery Date</span>
                     <span className="font-semibold text-gray-800">
-                      {selectedOrder.deliveryDate || 'Scheduled Route'}
+                      {selectedOrder.deliveryDate ||
+                        (Array.isArray(selectedOrder.deliveryDates) && selectedOrder.deliveryDates.length > 0
+                          ? selectedOrder.deliveryDates.join(', ')
+                          : 'Scheduled Route')}
                     </span>
                   </div>
                   <div className="p-3 bg-gray-50 rounded-xl border border-border">
@@ -1036,23 +1121,27 @@ export default function SuperAdminDashboardClient() {
                   </div>
                 </div>
 
-                {selectedOrder.deliveryAddress && (
-                  <div>
-                    <span className="text-gray-400 block text-[10px] uppercase font-bold mb-1">
-                      Delivery Address
-                    </span>
-                    <p className="text-gray-700 bg-gray-50 p-3 rounded-xl border border-border leading-relaxed">
-                      {selectedOrder.deliveryAddress.addressLine1 || selectedOrder.deliveryAddress.street || ''}
-                      <br />
-                      {selectedOrder.deliveryAddress.city} <strong className="text-gray-900 font-mono">{selectedOrder.deliveryAddress.postcode}</strong>
-                      {selectedOrder.deliveryAddress.instructions && (
-                        <span className="block mt-1 text-[11px] text-amber-800 font-medium">
-                          Note: {selectedOrder.deliveryAddress.instructions}
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                )}
+                {(selectedOrder.address || selectedOrder.deliveryAddress) && (() => {
+                  const addr = selectedOrder.address || selectedOrder.deliveryAddress;
+                  const note = addr.instructions || selectedOrder.notes || selectedOrder.deliveryInstructions || selectedOrder.specialInstructions;
+                  return (
+                    <div>
+                      <span className="text-gray-400 block text-[10px] uppercase font-bold mb-1">
+                        Delivery Address
+                      </span>
+                      <p className="text-gray-700 bg-gray-50 p-3 rounded-xl border border-border leading-relaxed">
+                        {addr.addressLine1 || addr.street || addr.addressLine2 || ''}
+                        <br />
+                        {addr.city || 'London'} <strong className="text-gray-900 font-mono">{addr.postcode || ''}</strong>
+                        {note && (
+                          <span className="block mt-1 text-[11px] text-amber-800 font-medium">
+                            Note: {note}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  );
+                })()}
 
                 {selectedOrder.adminNotes && (
                   <div className="p-3 bg-purple-50 rounded-xl border border-purple-200 text-purple-950">
@@ -1085,7 +1174,7 @@ export default function SuperAdminDashboardClient() {
 
                 <div className="pt-2 flex items-center justify-between gap-3 border-t border-border">
                   <button
-                    onClick={() => setIsEditingOrder(true)}
+                    onClick={() => handleOpenOrderModal(selectedOrder, true)}
                     className="px-4 py-2.5 rounded-xl bg-[#1E3B2B] text-white font-bold text-xs hover:bg-[#284f3a] transition-all flex items-center gap-1.5 cursor-pointer shadow-xs"
                   >
                     <Edit size={13} />
@@ -1100,6 +1189,7 @@ export default function SuperAdminDashboardClient() {
                 </div>
               </div>
             )}
+            </div>
           </div>
         </div>
       )}

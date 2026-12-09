@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { dbAdmin, authAdmin } from '@/lib/firebase-admin';
+import { verifyAdminRequest, clearServerAdminStaffCache } from '@/lib/serverAdminAuth';
 
 export async function GET() {
   try {
@@ -24,6 +25,11 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const authResult = await verifyAdminRequest(req, true);
+    if (!authResult.ok) {
+      return authResult.response;
+    }
+
     const body = await req.json();
     const {
       action,
@@ -49,6 +55,7 @@ export async function POST(req: Request) {
           },
           { merge: true }
         );
+        clearServerAdminStaffCache();
       }
       return NextResponse.json({
         success: true,
@@ -86,6 +93,7 @@ export async function POST(req: Request) {
               (s: any) => s.email?.toLowerCase() !== cleanOldEmail
             );
             await staffDocRef.set({ staff: updatedStaff, updatedAt: new Date() }, { merge: true });
+            clearServerAdminStaffCache();
           }
         } catch (e: any) {
           console.warn('Note updating Firestore on delete:', e.message);
@@ -209,6 +217,7 @@ export async function POST(req: Request) {
           },
           { merge: true }
         );
+        clearServerAdminStaffCache();
       } catch (dbErr: any) {
         console.warn('Firestore update warning in update-credentials:', dbErr.message);
       }

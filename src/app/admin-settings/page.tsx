@@ -21,9 +21,10 @@ import {
   Clock,
   QrCode,
 } from 'lucide-react';
-import { doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
+import { adminSetDoc, adminDeleteDoc } from '@/lib/adminFirestore';
 import Image from 'next/image';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
@@ -470,6 +471,12 @@ export default function AdminSettingsPage() {
     };
 
     const deleteRepeated = async () => {
+      if (typeof window !== 'undefined' && sessionStorage.getItem('domeal_dup_cleaned')) {
+        return;
+      }
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('domeal_dup_cleaned', '1');
+      }
       const ids = [
         '0wYqije3RR4Fk1lTCEjA', // Veg Samosa (2 pcs) - no image
         '2ISC6B3mPQ7af065Y17z', // Mango Ginger Chutney (100ml) - no image
@@ -487,7 +494,7 @@ export default function AdminSettingsPage() {
       console.log('Starting deletion of duplicate menu items...');
       for (const id of ids) {
         try {
-          await deleteDoc(doc(db, 'menuItems', id));
+          await adminDeleteDoc('menuItems', id);
           console.log(`Successfully deleted duplicate item: ${id}`);
         } catch (e) {
           console.error(`Error deleting duplicate item ${id}:`, e);
@@ -513,12 +520,15 @@ export default function AdminSettingsPage() {
       // Clean undefined values which Firestore rejects
       const cleanSettings = JSON.parse(JSON.stringify(settings));
 
-      await setDoc(doc(db, 'settings', 'global'), cleanSettings, { merge: true });
-      await setDoc(
-        doc(db, 'settings', 'referral'),
-        { amount: cleanSettings.referralAmount },
-        { merge: true }
-      );
+      await Promise.all([
+        adminSetDoc('settings', 'global', cleanSettings, { merge: true }),
+        adminSetDoc(
+          'settings',
+          'referral',
+          { amount: cleanSettings.referralAmount },
+          { merge: true }
+        ),
+      ]);
       toast.success('All settings updated successfully');
     } catch (error) {
       console.error('Error updating settings:', error);
@@ -2734,8 +2744,9 @@ export default function AdminSettingsPage() {
                 initialUrl={(settings as any).qrTargetUrl || 'https://domeal.co.uk/'}
                 onSaveUrl={async (newUrl) => {
                   setSettings((prev: any) => ({ ...prev, qrTargetUrl: newUrl }));
-                  await setDoc(
-                    doc(db, 'settings', 'global'),
+                  await adminSetDoc(
+                    'settings',
+                    'global',
                     { qrTargetUrl: newUrl },
                     { merge: true }
                   );

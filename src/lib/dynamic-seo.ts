@@ -10,9 +10,14 @@ import { LONDON_LOCATIONS, LocationData, LOCATION_ALIASES } from '@/lib/location
 const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://domeal.co.uk';
 
 let cachedSeo: { settings: SeoSettings; timestamp: number } | null = null;
+let inFlightSeoPromise: Promise<SeoSettings> | null = null;
 const CACHE_TTL_MS = 60000; // 1 minute in-memory cache
 
-const fetchWithTimeout = <T>(promise: Promise<T>, ms = 2000): Promise<T> => {
+export function invalidateDynamicSeoCache() {
+  cachedSeo = null;
+}
+
+const fetchWithTimeout = <T>(promise: Promise<T>, ms = 1200): Promise<T> => {
   return Promise.race([
     promise,
     new Promise<T>((_, reject) =>
@@ -30,23 +35,35 @@ export async function getDynamicSeoSettings(): Promise<SeoSettings> {
     return cachedSeo.settings;
   }
 
-  try {
-    if (dbAdmin) {
-      const snap: any = await fetchWithTimeout(
-        dbAdmin.collection('settings').doc('seo').get(),
-        2000
-      );
-      if (snap?.exists) {
-        const settings = { ...DEFAULT_SEO_SETTINGS, ...snap.data() } as SeoSettings;
-        cachedSeo = { settings, timestamp: now };
-        return settings;
-      }
-    }
-  } catch (err) {
-    console.warn('Note reading dynamic SEO settings:', err);
+  if (inFlightSeoPromise) {
+    return inFlightSeoPromise;
   }
 
-  return DEFAULT_SEO_SETTINGS;
+  inFlightSeoPromise = (async () => {
+    try {
+      if (dbAdmin) {
+        const snap: any = await fetchWithTimeout(
+          dbAdmin.collection('settings').doc('seo').get(),
+          1200
+        );
+        if (snap?.exists) {
+          const settings = { ...DEFAULT_SEO_SETTINGS, ...snap.data() } as SeoSettings;
+          cachedSeo = { settings, timestamp: Date.now() };
+          return settings;
+        }
+      }
+    } catch (err: any) {
+      console.warn('Dynamic SEO fallback to defaults:', err?.message || 'Timeout');
+    } finally {
+      inFlightSeoPromise = null;
+    }
+
+    // Cache defaults briefly so concurrent/subsequent renders don't repeatedly block
+    cachedSeo = { settings: DEFAULT_SEO_SETTINGS, timestamp: Date.now() };
+    return DEFAULT_SEO_SETTINGS;
+  })();
+
+  return inFlightSeoPromise;
 }
 
 /**
@@ -62,21 +79,24 @@ export async function getDynamicPageSeo(path: string): Promise<Metadata> {
     allPages.find((p) => p.path === '/') ||
     DEFAULT_PAGE_SEO[0];
 
+  const siteUrl = settings.siteUrl || BASE_URL;
   const pageTitle = page.title || `${page.name} | DoMeal London`;
   const pageDescription = page.description || settings.defaultDescription;
-  const canonicalUrl = `${BASE_URL}${path === '/' ? '' : path}`;
+  const canonicalUrl = page.canonicalUrl?.trim()
+    ? page.canonicalUrl.trim()
+    : `${siteUrl}${path === '/' ? '' : path}`;
 
   const rawOgImage = page.ogImage || settings.defaultOgImage || '/banner.png';
   const ogImageUrl = rawOgImage.startsWith('http')
     ? rawOgImage
-    : `${BASE_URL}${rawOgImage.startsWith('/') ? rawOgImage : `/${rawOgImage}`}`;
+    : `${siteUrl}${rawOgImage.startsWith('/') ? rawOgImage : `/${rawOgImage}`}`;
 
   const keywordsArray = page.keywords
     ? page.keywords.split(',').map((k) => k.trim()).filter(Boolean)
     : settings.globalKeywords;
 
   return {
-    metadataBase: new URL(BASE_URL),
+    metadataBase: new URL(siteUrl),
     title: pageTitle,
     description: pageDescription,
     keywords: keywordsArray,
@@ -104,6 +124,7 @@ export async function getDynamicPageSeo(path: string): Promise<Metadata> {
       title: pageTitle,
       description: pageDescription,
       images: [ogImageUrl],
+      ...(settings.twitterHandle ? { creator: settings.twitterHandle, site: settings.twitterHandle } : {}),
     },
     robots: {
       index: !page.noIndex,

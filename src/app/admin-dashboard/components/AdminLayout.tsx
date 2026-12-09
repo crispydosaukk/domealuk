@@ -28,6 +28,21 @@ import { db } from '@/lib/firebase';
 import { isAdminEmail, isSuperAdminEmail, getTimeGreeting } from '@/lib/adminAuth';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
+import SuperAdminLayout from '@/app/super-admin/components/SuperAdminLayout';
+
+const ROUTE_TO_SUPER_TAB: Record<string, string> = {
+  '/order-menu-management-screen': 'orders',
+  '/admin-history': 'history',
+  '/admin-customers': 'customers',
+  '/admin-corporate': 'corporate',
+  '/admin-payments': 'payments',
+  '/admin-student-approvals': 'students',
+  '/admin-analytics': 'analytics',
+  '/admin-menu': 'menu',
+  '/admin-cms': 'cms',
+  '/admin-settings': 'settings',
+  '/admin-seo': 'seo',
+};
 
 const baseNavItems = [
   { id: 'nav-dashboard', label: 'Dashboard', href: '/admin-dashboard', icon: LayoutDashboard },
@@ -65,8 +80,15 @@ export default function AdminLayout({ children, activeRoute }: AdminLayoutProps)
   const [pendingCorporate, setPendingCorporate] = useState(0);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [greeting, setGreeting] = useState<string>('Good day');
+  const [forceStandardView, setForceStandardView] = useState(false);
   const { user, loading, logout } = useAuth();
   const router = useRouter();
+
+  React.useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setForceStandardView(sessionStorage.getItem('domeal_standard_admin_view') === '1');
+    }
+  }, []);
 
   React.useEffect(() => {
     setGreeting(getTimeGreeting());
@@ -213,6 +235,16 @@ export default function AdminLayout({ children, activeRoute }: AdminLayoutProps)
     );
   }
 
+  // Keep Super Admins inside SuperAdminLayout across all operational & platform modules
+  if (
+    isSuperAdminEmail(user.email) &&
+    !forceStandardView &&
+    activeRoute !== '/admin-dashboard'
+  ) {
+    const mappedTab = (activeRoute && ROUTE_TO_SUPER_TAB[activeRoute]) || 'overview';
+    return <SuperAdminLayout activeTab={mappedTab}>{children}</SuperAdminLayout>;
+  }
+
   return (
     <div className="min-h-screen flex bg-gray-50">
       {/* Mobile overlay */}
@@ -225,14 +257,14 @@ export default function AdminLayout({ children, activeRoute }: AdminLayoutProps)
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:sticky lg:top-0 h-screen z-40 bg-[#1E3B2B] text-white flex flex-col shrink-0 transition-all duration-300 ${collapsed ? 'w-16' : 'w-60'
+        className={`fixed lg:sticky lg:top-0 h-screen z-40 bg-[#1E3B2B] text-white flex flex-col shrink-0 transition-all duration-300 ${collapsed ? 'w-20' : 'w-[268px]'
           } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* Header */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-white/10 shrink-0">
+        <div className={`relative h-16 flex items-center border-b border-white/10 shrink-0 ${collapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
           {!collapsed && (
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-white p-1 flex items-center justify-center">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-white p-1 flex items-center justify-center shrink-0 shadow-xs">
                 <Image
                   src="/DOMEAL_Logo.jpg"
                   alt="DoMeal Logo"
@@ -241,28 +273,46 @@ export default function AdminLayout({ children, activeRoute }: AdminLayoutProps)
                   className="w-full h-full object-contain"
                 />
               </div>
-              <span className="font-700 text-white text-base">DoMeal</span>
+              <span className="font-700 text-white text-base tracking-tight">DoMeal</span>
+            </div>
+          )}
+          {collapsed && (
+            <div
+              onClick={() => setCollapsed(false)}
+              className="w-9 h-9 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-xs cursor-pointer"
+              title="Expand sidebar"
+            >
+              <Image
+                src="/DOMEAL_Logo.jpg"
+                alt="DoMeal Logo"
+                width={32}
+                height={32}
+                className="w-full h-full object-contain"
+              />
             </div>
           )}
           <button
             onClick={() => setCollapsed(!collapsed)}
-            className="hidden lg:flex p-1.5 rounded-lg hover:bg-white/10 text-white/70 hover:text-white transition-colors"
+            className={`hidden lg:flex p-1 rounded-lg hover:bg-white/10 text-white/70 hover:text-white transition-colors shrink-0 cursor-pointer ${
+              collapsed ? 'absolute right-1 top-1/2 -translate-y-1/2' : 'p-1.5'
+            }`}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             <ChevronLeft
-              size={18}
+              size={collapsed ? 15 : 17}
               className={`transition-transform duration-300 ${collapsed ? 'rotate-180' : ''}`}
             />
           </button>
           <button
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg hover:bg-white/10 text-white/70 hover:text-white"
+            className="lg:hidden p-1.5 rounded-lg hover:bg-white/10 text-white/70 hover:text-white shrink-0"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
+        <nav className="flex-1 p-3 space-y-1 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           <p className={`text-[10px] font-700 text-[#C39B54] uppercase tracking-wider px-3 mb-2 ${collapsed ? 'hidden' : 'block'}`}>
             Navigation
           </p>
@@ -283,7 +333,7 @@ export default function AdminLayout({ children, activeRoute }: AdminLayoutProps)
                 <Icon size={18} className="shrink-0" />
                 {!collapsed && (
                   <>
-                    <span className="flex-1 text-sm">{item.label}</span>
+                    <span className="flex-1 text-sm whitespace-nowrap">{item.label}</span>
                     {item.badge && (
                       <span
                         className={`text-xs px-2 py-0.5 rounded-full font-700 ${item.badgeColor || 'bg-[#C39B54] text-white'}`}
@@ -299,17 +349,6 @@ export default function AdminLayout({ children, activeRoute }: AdminLayoutProps)
 
 
         </nav>
-
-        <div className="border-t border-white/10 p-3 shrink-0 bg-[#1E3B2B]">
-          <button
-            onClick={() => setShowLogoutConfirm(true)}
-            className={`flex w-full items-center gap-3 px-3 py-2 rounded-xl text-red-300 hover:text-red-100 hover:bg-red-500/20 transition-colors ${collapsed ? 'justify-center' : ''}`}
-            title={collapsed ? 'Sign Out' : undefined}
-          >
-            <LogOut size={18} className="text-red-400 shrink-0" />
-            {!collapsed && <span className="text-sm font-700">Sign Out</span>}
-          </button>
-        </div>
       </aside>
 
       {/* Main content */}
@@ -333,17 +372,10 @@ export default function AdminLayout({ children, activeRoute }: AdminLayoutProps)
               <Bell size={18} className="text-foreground" />
               <span className="absolute top-1 right-1 w-2 h-2 bg-[#C39B54] rounded-full" />
             </button>
-            {isSuperAdminEmail(user?.email) && (
-              <Link
-                href="/super-admin"
-                className="text-xs font-black text-[#142A1E] bg-[#C39B54] hover:bg-[#8C6B28] hover:text-white px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 shadow-xs"
-              >
-                <span>👑 Super Admin</span>
-              </Link>
-            )}
             <Link
               href="/"
-              className="text-xs font-600 text-primary bg-blue-50 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition-colors"
+              target="_blank"
+              className="text-xs font-600 text-gray-700 bg-gray-100 border border-border px-3 py-1.5 rounded-lg hover:bg-gray-200 transition-colors"
             >
               View Site
             </Link>
@@ -357,7 +389,9 @@ export default function AdminLayout({ children, activeRoute }: AdminLayoutProps)
           </div>
         </header>
 
-        <main className="flex-1 p-4 lg:p-6 xl:p-8 overflow-auto">{children}</main>
+        <main className="flex-1 p-4 lg:p-6 xl:p-8 overflow-auto">
+          <div className="max-w-[1600px] mx-auto w-full">{children}</div>
+        </main>
       </div>
 
       {/* Logout Confirmation Modal */}

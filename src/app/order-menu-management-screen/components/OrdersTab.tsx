@@ -15,15 +15,17 @@ import {
   orderBy,
   onSnapshot,
   doc,
-  updateDoc,
   getDoc,
   getDocs,
   where,
-  increment,
-  addDoc,
-  serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import {
+  adminUpdateDoc,
+  adminAddDoc,
+  adminIncrement,
+  ADMIN_SERVER_TIMESTAMP,
+} from '@/lib/adminFirestore';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail } from '@/lib/adminAuth';
 import {
@@ -151,7 +153,7 @@ export default function OrdersTab() {
 
   const updateStatus = async (orderId: string, newStatus: string) => {
     try {
-      await updateDoc(doc(db, 'orders', orderId), { status: newStatus });
+      await adminUpdateDoc('orders', orderId, { status: newStatus });
 
       if (newStatus === 'Delivered') {
         const orderDoc = await getDoc(doc(db, 'orders', orderId));
@@ -175,17 +177,17 @@ export default function OrdersTab() {
                 }
 
                 // Reward the referred user
-                await updateDoc(doc(db, 'users', orderData.userId), {
-                  walletBalance: increment(referralAmount),
+                await adminUpdateDoc('users', orderData.userId, {
+                  walletBalance: adminIncrement(referralAmount),
                   referralRewardClaimed: true,
                 });
-                await addDoc(collection(db, 'wallet_transactions'), {
+                await adminAddDoc('wallet_transactions', {
                   userId: orderData.userId,
                   amount: referralAmount,
                   type: 'credit',
                   status: 'completed',
                   description: `Referral signup reward`,
-                  createdAt: serverTimestamp(),
+                  createdAt: ADMIN_SERVER_TIMESTAMP,
                 });
 
                 // Reward the referrer
@@ -196,21 +198,21 @@ export default function OrdersTab() {
                 const referrerSnaps = await getDocs(qReferrer);
                 if (!referrerSnaps.empty) {
                   const referrerDoc = referrerSnaps.docs[0];
-                  await updateDoc(doc(db, 'users', referrerDoc.id), {
-                    walletBalance: increment(referralAmount),
+                  await adminUpdateDoc('users', referrerDoc.id, {
+                    walletBalance: adminIncrement(referralAmount),
                   });
-                  await addDoc(collection(db, 'wallet_transactions'), {
+                  await adminAddDoc('wallet_transactions', {
                     userId: referrerDoc.id,
                     amount: referralAmount,
                     type: 'credit',
                     status: 'completed',
                     description: `Referral reward for inviting ${userData.name || 'a friend'}`,
-                    createdAt: serverTimestamp(),
+                    createdAt: ADMIN_SERVER_TIMESTAMP,
                   });
                 }
 
                 // Mark order as rewarded
-                await updateDoc(doc(db, 'orders', orderId), {
+                await adminUpdateDoc('orders', orderId, {
                   referralRewarded: true,
                 });
 
@@ -447,48 +449,54 @@ export default function OrdersTab() {
   return (
     <div className="space-y-4">
       {/* Filters & Export Actions */}
-      <div className="flex flex-wrap gap-3 items-center justify-between">
-        <div className="flex flex-wrap gap-3 items-center">
-          <div className="relative">
-            <Search
-              size={14}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-            />
-            <input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Search orders or customers..."
-              className="pl-9 pr-4 py-2.5 border border-border rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary w-64"
-            />
+      <div className="bg-white p-4 rounded-2xl border border-border shadow-xs space-y-3">
+        <div className="flex flex-wrap gap-3 items-center justify-between">
+          <div className="flex flex-wrap gap-2.5 items-center">
+            <div className="relative">
+              <Search
+                size={14}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+              />
+              <input
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="Search orders or customers..."
+                className="pl-9 pr-4 py-2 border border-border rounded-xl text-sm bg-gray-50/60 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3B2B]/20 focus:border-[#1E3B2B] w-64 transition-colors"
+              />
+            </div>
+            <div className="flex items-center gap-1.5 bg-gray-50/60 border border-border rounded-xl px-3 py-2 text-sm">
+              <Filter size={14} className="text-muted-foreground" />
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="bg-transparent text-sm font-600 text-foreground focus:outline-none pr-1 cursor-pointer"
+              >
+                {statusOptions.map((s) => (
+                  <option key={`filter-${s}`} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5 bg-white border border-border rounded-xl px-3 py-2 text-sm">
-            <Filter size={14} className="text-muted-foreground" />
-            <select
-              value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value);
-                setPage(1);
-              }}
-              className="bg-transparent text-sm font-600 text-foreground focus:outline-none pr-1"
-            >
-              {statusOptions.map((s) => (
-                <option key={`filter-${s}`} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
+
+          <p className="text-xs font-semibold text-muted-foreground bg-gray-50 border border-border px-3 py-1.5 rounded-lg">
+            {filtered.length} {filtered.length === 1 ? 'order' : 'orders'} found
+          </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-border/60">
           {/* Run Auto-Debits Button */}
           <button
             onClick={handleProcessAutoDebits}
             disabled={isProcessingDebits}
-            className="px-3 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 font-700 text-xs border border-emerald-300 shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-800 font-700 text-xs border border-emerald-200 shadow-2xs hover:shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
             title="Process weekly recurring auto-debits for due subscriptions"
           >
             <Zap className={`w-3.5 h-3.5 text-emerald-600 ${isProcessingDebits ? 'animate-bounce' : ''}`} />
@@ -499,7 +507,7 @@ export default function OrdersTab() {
           <button
             onClick={handleSendPreDebitReminders}
             disabled={isSendingReminders}
-            className="px-3 py-2 rounded-xl bg-white hover:bg-amber-50 text-amber-800 font-700 text-xs border border-amber-300 shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 text-amber-800 font-700 text-xs border border-amber-200 shadow-2xs hover:shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
             title="Send pre-debit reminder emails to customers renewing in the next 48 hours"
           >
             <Bell className={`w-3.5 h-3.5 text-amber-600 ${isSendingReminders ? 'animate-spin' : ''}`} />
@@ -510,7 +518,7 @@ export default function OrdersTab() {
           <button
             onClick={handleSendMorningEmails}
             disabled={isSendingMorningEmails}
-            className="px-3 py-2 rounded-xl bg-white hover:bg-amber-50 text-amber-700 font-700 text-xs border border-amber-200 shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 text-amber-700 font-700 text-xs border border-amber-200 shadow-2xs hover:shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
             title="Dispatch morning delivery email alerts for today's deliveries"
           >
             <Sun className={`w-3.5 h-3.5 text-amber-600 ${isSendingMorningEmails ? 'animate-spin' : ''}`} />
@@ -521,45 +529,45 @@ export default function OrdersTab() {
           <button
             onClick={handleSyncSubscriptions}
             disabled={isSyncingSubs}
-            className="px-3 py-2 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 font-700 text-xs border border-indigo-200 shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
+            className="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 font-700 text-xs border border-indigo-200 shadow-2xs hover:shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 disabled:opacity-50"
             title="Sync Subscriptions and generate missing renewal orders"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-indigo-600 ${isSyncingSubs ? 'animate-spin' : ''}`} />
             <span>{isSyncingSubs ? 'Syncing...' : 'Sync Subscriptions'}</span>
           </button>
 
-          {/* Download PDF Button */}
-          <button
-            onClick={handleDownloadPdf}
-            className="px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-700 font-700 text-xs border border-rose-200 shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
-            title="Download Minimal Delivery PDF"
-          >
-            <FileText className="w-3.5 h-3.5 text-rose-600" />
-            <span>Download PDF</span>
-          </button>
+          <div className="flex items-center gap-2 ml-auto">
+            {/* Download PDF Button */}
+            <button
+              onClick={handleDownloadPdf}
+              className="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-rose-700 font-700 text-xs border border-rose-200 shadow-2xs hover:shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+              title="Download Minimal Delivery PDF"
+            >
+              <FileText className="w-3.5 h-3.5 text-rose-600" />
+              <span>Download PDF</span>
+            </button>
 
-          {/* Download Excel Button */}
-          <button
-            onClick={handleDownloadExcel}
-            className="px-3 py-2 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 font-700 text-xs border border-emerald-200 shadow-sm hover:shadow transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
-            title="Download Minimal Delivery Excel (.xlsx)"
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Download Excel</span>
-          </button>
-
-          <p className="text-xs text-muted-foreground ml-2">{filtered.length} orders found</p>
+            {/* Download Excel Button */}
+            <button
+              onClick={handleDownloadExcel}
+              className="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 font-700 text-xs border border-emerald-200 shadow-2xs hover:shadow-xs transition-all flex items-center gap-1.5 cursor-pointer active:scale-95"
+              title="Download Minimal Delivery Excel (.xlsx)"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Download Excel</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Order Type Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto text-xs font-bold py-1">
+      <div className="flex items-center gap-2 overflow-x-auto text-xs font-bold py-0.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
         <button
           onClick={() => {
             setTypeFilter('all');
             setPage(1);
           }}
-          className={`px-3 py-1.5 rounded-lg transition-all ${
+          className={`px-3.5 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
             typeFilter === 'all'
               ? 'bg-[#1E3B2B] text-white shadow-xs'
               : 'bg-white text-muted-foreground border border-border hover:text-foreground'
@@ -572,7 +580,7 @@ export default function OrdersTab() {
             setTypeFilter('subscription');
             setPage(1);
           }}
-          className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
+          className={`px-3.5 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
             typeFilter === 'subscription'
               ? 'bg-emerald-700 text-white shadow-xs'
               : 'bg-white text-emerald-800 border border-emerald-200 hover:bg-emerald-50'
@@ -585,7 +593,7 @@ export default function OrdersTab() {
             setTypeFilter('renewal');
             setPage(1);
           }}
-          className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
+          className={`px-3.5 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
             typeFilter === 'renewal'
               ? 'bg-purple-700 text-white shadow-xs'
               : 'bg-white text-purple-800 border border-purple-200 hover:bg-purple-50'
@@ -598,20 +606,20 @@ export default function OrdersTab() {
             setTypeFilter('cancelled');
             setPage(1);
           }}
-          className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
+          className={`px-3.5 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
             typeFilter === 'cancelled'
               ? 'bg-rose-700 text-white shadow-xs'
               : 'bg-white text-rose-800 border border-rose-200 hover:bg-rose-50'
           }`}
         >
-          <span>❌ Cancelled Plans ({orders.filter((o) => o.subscriptionStatus === 'cancelled').length})</span>
+          Cancelled Plans ({orders.filter((o) => o.subscriptionStatus === 'cancelled').length})
         </button>
         <button
           onClick={() => {
             setTypeFilter('onetime');
             setPage(1);
           }}
-          className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
+          className={`px-3.5 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
             typeFilter === 'onetime'
               ? 'bg-amber-700 text-white shadow-xs'
               : 'bg-white text-amber-800 border border-amber-200 hover:bg-amber-50'
@@ -622,10 +630,10 @@ export default function OrdersTab() {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-border overflow-hidden">
+      <div className="bg-white rounded-2xl border border-border shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-muted border-b border-border">
+          <table className="w-full text-xs sm:text-sm">
+            <thead className="bg-gray-50/90 border-b border-border">
               <tr>
                 {[
                   'Order ID',
@@ -639,7 +647,9 @@ export default function OrdersTab() {
                 ].map((h) => (
                   <th
                     key={`orders-th-${h}`}
-                    className="text-left px-4 py-3 text-xs font-700 text-muted-foreground uppercase tracking-wide whitespace-nowrap"
+                    className={`text-left px-3 py-3 text-[11px] font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap ${
+                      h === 'Actions' ? 'text-right' : ''
+                    }`}
                   >
                     {h}
                   </th>
@@ -662,42 +672,30 @@ export default function OrdersTab() {
                   </td>
                 </tr>
               ) : (
-                paginated.map((order) => (
-                  <tr key={order.id} className="hover:bg-muted/40 transition-colors">
-                    <td className="px-4 py-3 font-700 text-primary text-xs whitespace-nowrap">
+                paginated.map((order) => {
+                  const rawSlot = slotNames[order.deliverySlot] || order.deliverySlot || 'N/A';
+                  const slotMatch = rawSlot.match(/^([^(]+)\(([^)]+)\)$/);
+                  const slotTitle = slotMatch ? slotMatch[1].trim() : rawSlot;
+                  const slotTime = slotMatch ? slotMatch[2].trim() : '';
+
+                  return (
+                  <tr key={order.id} className="hover:bg-gray-50/80 transition-colors">
+                    <td className="px-3 py-3 font-mono font-bold text-primary text-xs whitespace-nowrap">
                       {order.id}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <p className="font-600 text-foreground">
+                    <td className="px-3 py-3 whitespace-nowrap">
+                      <p className="font-semibold text-foreground text-xs sm:text-sm leading-tight">
                         {order.address?.fullName || 'Unknown'}
                       </p>
-                      <p className="text-xs text-muted-foreground">{order.address?.phone || ''}</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{order.address?.phone || ''}</p>
                     </td>
-                    <td className="px-4 py-3 min-w-[210px]">
-                      <div className="flex flex-col gap-1">
-                        {isRenewalOrder(order) ? (
-                          <span className="inline-flex items-center gap-1 w-fit text-[11px] font-bold bg-purple-50 text-purple-800 border border-purple-200 px-2 py-0.5 rounded-md">
-                            <span>🔁</span> Auto-Renewal Cycle
-                          </span>
-                        ) : order.subscriptionFrequency ? (
-                          <span className="inline-flex items-center gap-1 w-fit text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-md">
-                            <span>🔁</span> {order.subscriptionFrequency}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 w-fit text-[10px] font-medium bg-gray-50 text-gray-600 border border-gray-200 px-1.5 py-0.2 rounded">
-                            One-Time Order
-                          </span>
-                        )}
-                        {order.subscriptionStatus === 'cancelled' && (
-                          <span className="inline-flex items-center gap-1 w-fit text-[10px] font-extrabold bg-rose-50 text-rose-800 border border-rose-200 px-1.5 py-0.2 rounded">
-                            ❌ Plan Cancelled
-                          </span>
-                        )}
-                        <div className="text-xs font-600 text-foreground space-y-1">
+                    <td className="px-3 py-3 min-w-[190px] max-w-[260px]">
+                      <div className="flex flex-col gap-1.5">
+                        <div className="text-xs font-semibold text-foreground space-y-0.5">
                           {order.items && order.items.length > 0 ? (
                             order.items.map((i: any, idx: number) => (
                               <div key={idx} className="block">
-                                <div className="truncate">
+                                <div className="truncate" title={i.name}>
                                   <strong className="text-primary font-bold">{i.qty || 1}x</strong> {i.name}
                                 </div>
                                 {i.subItems && i.subItems.length > 0 && (
@@ -714,12 +712,33 @@ export default function OrdersTab() {
                             <span className="text-muted-foreground">N/A</span>
                           )}
                         </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {order.stripeInvoiceId ? (
+                            <span className="inline-flex items-center text-[10px] font-bold bg-purple-50 text-purple-800 border border-purple-200 px-2 py-0.5 rounded-full">
+                              Auto-Renewal
+                            </span>
+                          ) : order.subscriptionFrequency ? (
+                            <span className="inline-flex items-center text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full">
+                              {order.subscriptionFrequency}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center text-[10px] font-medium bg-gray-50 text-gray-600 border border-gray-200 px-2 py-0.5 rounded-full">
+                              One-Time
+                            </span>
+                          )}
+                          {order.subscriptionStatus === 'cancelled' && (
+                            <span className="inline-flex items-center text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-full">
+                              Cancelled
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
-                      {slotNames[order.deliverySlot] || order.deliverySlot || 'N/A'}
+                    <td className="px-3 py-3 whitespace-nowrap">
+                      <div className="text-xs font-semibold text-foreground">{slotTitle}</div>
+                      {slotTime && <div className="text-[11px] text-muted-foreground">{slotTime}</div>}
                     </td>
-                    <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+                    <td className="px-3 py-3 text-xs text-muted-foreground whitespace-nowrap">
                       {order.deliveryDates
                         ? order.deliveryDates
                             .map((d: string) =>
@@ -731,7 +750,7 @@ export default function OrdersTab() {
                             .join(', ')
                         : order.deliveryDate || formatDate(order.createdAt)}
                     </td>
-                    <td className="px-4 py-3 font-700 tabular-nums whitespace-nowrap">
+                    <td className="px-3 py-3 font-bold text-xs sm:text-sm tabular-nums whitespace-nowrap">
                       <div>£{(order.total || 0).toFixed(2)}</div>
                       {!isOrderPaid(order) && order.paymentMethod !== 'pay-cod' && (
                         <span className="inline-block text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.2 rounded mt-0.5">
@@ -739,12 +758,12 @@ export default function OrdersTab() {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    <td className="px-3 py-3 whitespace-nowrap">
                       <div className="relative inline-flex items-center">
                         <select
                           value={order.status || 'Order Received'}
                           onChange={(e) => updateStatus(order.id, e.target.value)}
-                          className={`appearance-none text-xs font-700 pl-3 pr-7 py-1.5 rounded-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all border shadow-xs ${
+                          className={`appearance-none text-[11px] font-bold pl-2.5 pr-6 py-1.5 rounded-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all border shadow-2xs ${
                             statusColors[order.status] || 'bg-gray-100 text-gray-700 border-gray-200'
                           }`}
                         >
@@ -762,20 +781,22 @@ export default function OrdersTab() {
                         </select>
                         <ChevronDown
                           size={12}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none opacity-60"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none opacity-60"
                         />
                       </div>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-3 py-3 text-right">
                       <button
                         onClick={() => setSelectedOrder(order)}
-                        className="p-1.5 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors border border-blue-200"
+                        className="p-1.5 text-primary bg-gray-50 hover:bg-[#1E3B2B] hover:text-white rounded-lg transition-colors border border-border cursor-pointer"
+                        title="View Order Details"
                       >
-                        <Eye size={16} />
+                        <Eye size={15} />
                       </button>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>

@@ -24,9 +24,10 @@ import {
   ShieldCheck,
   Check,
 } from 'lucide-react';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
+import { getAdminAuthHeaders } from '@/lib/adminFirestore';
 import { toast } from 'sonner';
 
 export default function SuperAdminSystemControls() {
@@ -119,9 +120,10 @@ export default function SuperAdminSystemControls() {
     setSavingSettings(true);
     try {
       // 1. Save via Admin API route (uses Firebase Admin SDK, bypassing client permission rules)
+      const headers = await getAdminAuthHeaders();
       const res = await fetch('/api/super-admin/system-controls', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           config: systemConfig,
           updatedBy: user?.email || 'Super Admin',
@@ -131,21 +133,6 @@ export default function SuperAdminSystemControls() {
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
         throw new Error(errorData.error || 'Server failed to save system settings');
-      }
-
-      // 2. Also try direct client Firestore write as secondary fallback
-      try {
-        await setDoc(
-          doc(db, 'settings', 'global'),
-          {
-            ...systemConfig,
-            updatedAt: new Date(),
-            lastUpdatedBy: user?.email || 'Super Admin',
-          },
-          { merge: true }
-        );
-      } catch (clientErr: any) {
-        console.warn('Client Firestore write skipped (Backend Admin SDK already persisted):', clientErr?.message);
       }
 
       toast.success('System configuration saved & live across platform!');

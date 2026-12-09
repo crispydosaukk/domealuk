@@ -284,7 +284,7 @@ export default function SuperAdminLayout({ children, activeTab = 'overview' }: S
       ],
     },
     {
-      title: 'Operations (Replica)',
+      title: 'Operations',
       items: [
         {
           id: 'orders',
@@ -374,14 +374,14 @@ export default function SuperAdminLayout({ children, activeTab = 'overview' }: S
       {/* Super Admin Sidebar - Exact Admin Theme (#1E3B2B) */}
       <aside
         className={`fixed lg:sticky lg:top-0 h-screen z-40 bg-[#1E3B2B] text-white flex flex-col shrink-0 transition-all duration-300 ${
-          collapsed ? 'w-16' : 'w-60'
+          collapsed ? 'w-20' : 'w-[268px]'
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* Sidebar Header */}
-        <div className="h-16 flex items-center justify-between px-4 border-b border-white/10 shrink-0">
+        <div className={`relative h-16 flex items-center border-b border-white/10 shrink-0 ${collapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
           {!collapsed && (
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-white p-1 flex items-center justify-center">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-white p-1 flex items-center justify-center shrink-0 shadow-xs">
                 <Image
                   src="/DOMEAL_Logo.jpg"
                   alt="DoMeal Logo"
@@ -390,9 +390,9 @@ export default function SuperAdminLayout({ children, activeTab = 'overview' }: S
                   className="w-full h-full object-contain"
                 />
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-700 text-white text-base">DoMeal</span>
-                <span className="text-[9px] font-bold uppercase tracking-wider bg-[#C39B54] text-white px-1.5 py-0.5 rounded">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-700 text-white text-base tracking-tight">DoMeal</span>
+                <span className="text-[9px] font-bold uppercase tracking-wider bg-[#C39B54] text-white px-1.5 py-0.5 rounded shrink-0">
                   SUPER
                 </span>
               </div>
@@ -400,7 +400,11 @@ export default function SuperAdminLayout({ children, activeTab = 'overview' }: S
           )}
 
           {collapsed && (
-            <div className="w-8 h-8 rounded-lg bg-white p-1 flex items-center justify-center mx-auto">
+            <div
+              onClick={() => setCollapsed(false)}
+              className="w-9 h-9 rounded-xl bg-white p-1 flex items-center justify-center shrink-0 shadow-xs cursor-pointer"
+              title="Expand sidebar"
+            >
               <Image
                 src="/DOMEAL_Logo.jpg"
                 alt="DoMeal Logo"
@@ -413,25 +417,27 @@ export default function SuperAdminLayout({ children, activeTab = 'overview' }: S
 
           <button
             onClick={() => setCollapsed(!collapsed)}
-            className="hidden lg:flex p-1.5 rounded-lg hover:bg-white/10 text-white/70 hover:text-white transition-colors cursor-pointer"
+            className={`hidden lg:flex p-1 rounded-lg hover:bg-white/10 text-white/70 hover:text-white transition-colors cursor-pointer shrink-0 ${
+              collapsed ? 'absolute right-1 top-1/2 -translate-y-1/2' : 'p-1.5'
+            }`}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             <ChevronLeft
-              size={18}
+              size={collapsed ? 15 : 17}
               className={`transition-transform duration-300 ${collapsed ? 'rotate-180' : ''}`}
             />
           </button>
 
           <button
             onClick={() => setMobileOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg hover:bg-white/10 text-white/70 hover:text-white cursor-pointer"
+            className="lg:hidden p-1.5 rounded-lg hover:bg-white/10 text-white/70 hover:text-white cursor-pointer shrink-0"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Sidebar Navigation */}
-        <nav className="flex-1 p-3 space-y-4 overflow-y-auto">
+        <nav className="flex-1 p-3 space-y-4 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
           {navSections.map((sec, secIdx) => (
             <div key={secIdx} className="space-y-1">
               {!collapsed && (
@@ -448,7 +454,12 @@ export default function SuperAdminLayout({ children, activeTab = 'overview' }: S
                   <Link
                     key={item.id}
                     href={item.href}
-                    onClick={() => setMobileOpen(false)}
+                    onClick={() => {
+                      setMobileOpen(false);
+                      try {
+                        sessionStorage.removeItem('domeal_standard_admin_view');
+                      } catch {}
+                    }}
                     className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 ${
                       isTabActive
                         ? 'bg-[#C39B54] text-white font-600 shadow-md'
@@ -460,7 +471,7 @@ export default function SuperAdminLayout({ children, activeTab = 'overview' }: S
 
                     {!collapsed && (
                       <>
-                        <span className="flex-1 text-sm truncate">{item.label}</span>
+                        <span className="flex-1 text-sm whitespace-nowrap">{item.label}</span>
                         {item.isSuperExclusive && (
                           <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/15 text-white">
                             Super
@@ -484,31 +495,24 @@ export default function SuperAdminLayout({ children, activeTab = 'overview' }: S
           ))}
         </nav>
 
-        {/* Sidebar Footer */}
-        <div className="border-t border-white/10 p-3 shrink-0 bg-[#1E3B2B] space-y-2">
-          {!collapsed && (
-            <div className="px-3 py-2 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
+        {/* Sidebar Footer (Role Card Only — Sign Out kept cleanly in top header) */}
+        <div className="border-t border-white/10 p-3 shrink-0 bg-[#1E3B2B]">
+          {!collapsed ? (
+            <div className="px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
               <div className="truncate pr-1">
-                <p className="text-[11px] font-bold text-white truncate">{user?.email || 'superadmin@vegchennaisrilalitha.co.uk'}</p>
-                <p className="text-[10px] font-medium text-emerald-400 flex items-center gap-1">
+                <p className="text-[11px] font-bold text-white truncate">{user?.email || 'superadmin@domeal.co.uk'}</p>
+                <p className="text-[10px] font-medium text-emerald-400 flex items-center gap-1 mt-0.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   Super Admin Role
                 </p>
               </div>
               <Crown size={15} className="text-[#C39B54] shrink-0" />
             </div>
+          ) : (
+            <div className="flex items-center justify-center py-2 rounded-xl bg-white/5 border border-white/10" title="Super Admin Role">
+              <Crown size={16} className="text-[#C39B54]" />
+            </div>
           )}
-
-          <button
-            onClick={() => setShowLogoutConfirm(true)}
-            className={`flex w-full items-center gap-2.5 px-3 py-2 rounded-xl text-red-400 hover:text-white hover:bg-red-500/20 transition-colors text-xs font-semibold cursor-pointer ${
-              collapsed ? 'justify-center' : ''
-            }`}
-            title={collapsed ? 'Sign Out' : undefined}
-          >
-            <LogOut size={16} className="text-red-400 shrink-0" />
-            {!collapsed && <span>Sign Out</span>}
-          </button>
         </div>
       </aside>
 
@@ -546,6 +550,11 @@ export default function SuperAdminLayout({ children, activeTab = 'overview' }: S
             {/* Quick Switch to Standard Admin */}
             <Link
               href="/admin-dashboard"
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('domeal_standard_admin_view', '1');
+                } catch {}
+              }}
               className="text-xs font-bold text-[#142A1E] bg-[#C39B54] hover:bg-[#8C6B28] hover:text-white px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 shadow-xs"
             >
               <span>Standard Admin</span>
@@ -555,7 +564,7 @@ export default function SuperAdminLayout({ children, activeTab = 'overview' }: S
             <Link
               href="/"
               target="_blank"
-              className="text-xs font-600 text-primary bg-blue-50 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition-colors"
+              className="text-xs font-600 text-gray-700 bg-gray-100 border border-border px-3 py-1.5 rounded-lg hover:bg-gray-200 transition-colors"
             >
               View Site
             </Link>
@@ -572,7 +581,9 @@ export default function SuperAdminLayout({ children, activeTab = 'overview' }: S
         </header>
 
         {/* Content Body */}
-        <main className="flex-1 p-4 lg:p-6 overflow-auto">{children}</main>
+        <main className="flex-1 p-4 lg:p-6 xl:p-8 overflow-auto">
+          <div className="max-w-[1600px] mx-auto w-full">{children}</div>
+        </main>
       </div>
 
       {/* Sign Out Confirmation Modal */}

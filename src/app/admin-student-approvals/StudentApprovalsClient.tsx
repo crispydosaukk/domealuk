@@ -21,11 +21,10 @@ import {
   where,
   onSnapshot,
   doc,
-  updateDoc,
   getDoc,
-  serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { adminUpdateDoc, ADMIN_SERVER_TIMESTAMP } from '@/lib/adminFirestore';
 import { toast } from 'sonner';
 
 type StudentUser = {
@@ -101,10 +100,10 @@ export default function StudentApprovalsClient() {
   const handleApprove = async (studentId: string) => {
     setActionLoadingId(studentId);
     try {
-      await updateDoc(doc(db, 'users', studentId), {
+      await adminUpdateDoc('users', studentId, {
         studentStatus: 'Approved',
         studentDiscount: globalStudentDiscount,
-        studentVerifiedAt: serverTimestamp(),
+        studentVerifiedAt: ADMIN_SERVER_TIMESTAMP,
       });
       toast.success('Student verified and approved successfully! 🎓');
     } catch (err: any) {
@@ -118,9 +117,9 @@ export default function StudentApprovalsClient() {
   const handleDecline = async (studentId: string) => {
     setActionLoadingId(studentId);
     try {
-      await updateDoc(doc(db, 'users', studentId), {
+      await adminUpdateDoc('users', studentId, {
         studentStatus: 'Declined',
-        studentVerifiedAt: serverTimestamp(),
+        studentVerifiedAt: ADMIN_SERVER_TIMESTAMP,
       });
       toast.success('Student verification declined.');
     } catch (err: any) {
@@ -364,7 +363,7 @@ export default function StudentApprovalsClient() {
                     <button
                       onClick={async () => {
                         try {
-                          await updateDoc(doc(db, 'users', student.id), {
+                          await adminUpdateDoc('users', student.id, {
                             studentStatus: 'Pending',
                           });
                           toast.info('Returned to Pending status for re-review.');

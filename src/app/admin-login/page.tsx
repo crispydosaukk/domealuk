@@ -61,11 +61,12 @@ export default function AdminLoginClient() {
       if (isSuperAdminEmail(cleanEmail)) {
         try {
           sessionStorage.setItem('domeal_superadmin_session', cleanEmail);
+          sessionStorage.removeItem('domeal_standard_admin_view');
         } catch {}
-        toast.success('Super Admin verified — Redirecting to Executive Console');
+        toast.success('Super Admin verified — Redirecting to Executive Console', { duration: 1200 });
         router.push('/super-admin');
       } else {
-        toast.success('Admin login successful');
+        toast.success('Admin login successful', { duration: 1200 });
         router.push('/admin-dashboard');
       }
     } catch (err: any) {

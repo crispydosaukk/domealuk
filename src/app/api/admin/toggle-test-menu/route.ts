@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/firebase';
 import { dbAdmin } from '@/lib/firebase-admin';
+import { verifyAdminRequest } from '@/lib/serverAdminAuth';
 import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { FieldValue as AdminFieldValue } from 'firebase-admin/firestore';
 
@@ -62,6 +63,11 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const authResult = await verifyAdminRequest(req, false);
+    if (!authResult.ok) {
+      return authResult.response;
+    }
+
     const body = await req.json().catch(() => ({}));
     const requestedActive: boolean | undefined = body.active;
 

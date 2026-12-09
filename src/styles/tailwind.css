@@ -80,11 +80,12 @@
   }
 }
 
-/* Center the Toaster */
+/* Center the Toaster without blocking or freezing on cursor hover */
 [data-sonner-toaster] {
   top: 40% !important;
   left: 50% !important;
   transform: translate(-50%, -50%) !important;
+  pointer-events: none !important;
 }
 
 /* Custom Toast Shape */
@@ -104,6 +105,7 @@
   background: white !important;
   border: 4px solid var(--primary) !important;
   color: var(--primary) !important;
+  pointer-events: none !important;
 }
 
 .my-custom-toast [data-icon] {

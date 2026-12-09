@@ -28,8 +28,9 @@ import {
   Flame,
   Check
 } from 'lucide-react';
-import { collection, query, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, query, onSnapshot, doc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { adminUpdateDoc, adminDeleteDoc } from '@/lib/adminFirestore';
 import { toast } from 'sonner';
 import {
   getLocalCorporateInquiries,
@@ -158,7 +159,7 @@ export default function AdminCorporateClient() {
     }
 
     try {
-      await updateDoc(doc(db, 'corporateInquiries', id), {
+      await adminUpdateDoc('corporateInquiries', id, {
         status: newStatus,
       });
     } catch (_err) {}
@@ -174,7 +175,7 @@ export default function AdminCorporateClient() {
     }
 
     try {
-      await deleteDoc(doc(db, 'corporateInquiries', id));
+      await adminDeleteDoc('corporateInquiries', id);
     } catch (_err) {}
   };
 

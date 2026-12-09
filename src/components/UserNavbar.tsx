@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ShoppingCart, Menu, X, User, Phone, LogOut, Clock, Heart, Settings } from 'lucide-react';
+import { ShoppingCart, Menu, X, User, Phone, LogOut, Clock, Heart, Settings, ShieldCheck, LayoutDashboard } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
@@ -115,7 +115,7 @@ export default function UserNavbar() {
             </div>
 
             {/* Desktop nav */}
-            <div className="hidden lg:flex items-center gap-5 xl:gap-8">
+            <div className="hidden lg:flex items-center gap-4 xl:gap-7">
               {navLinks.map((link) => (
                 <Link
                   key={`nav-${link.label}`}
@@ -130,7 +130,7 @@ export default function UserNavbar() {
             </div>
 
             {/* Right actions */}
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
               {user && userData && (
                 <Link
                   href="/wallet"
@@ -162,20 +162,22 @@ export default function UserNavbar() {
               </button>
 
               {user ? (
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2.5 shrink-0">
                   {isSuperAdminEmail(user.email) ? (
                     <Link
                       href="/super-admin"
-                      className="hidden sm:flex items-center gap-1.5 bg-[#C39B54] text-stone-950 text-sm font-bold px-3.5 py-2 rounded-lg hover:bg-[#A98440] transition-all duration-150 active:scale-95 shadow-sm"
+                      className="hidden sm:inline-flex items-center gap-1.5 bg-[#1E3B2B] text-white border border-[#C39B54]/40 text-sm font-semibold px-3.5 py-2 rounded-full hover:bg-[#142A1E] transition-all duration-150 active:scale-95 shadow-xs whitespace-nowrap shrink-0"
                     >
-                      👑 Super Admin
+                      <ShieldCheck size={14} className="text-[#C39B54] shrink-0" />
+                      <span>Super Admin</span>
                     </Link>
                   ) : isAdminEmail(user.email) ? (
                     <Link
                       href="/admin-dashboard"
-                      className="hidden sm:flex items-center gap-1.5 bg-secondary text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-[#1E3B2B] transition-all duration-150 active:scale-95 shadow-sm"
+                      className="hidden sm:inline-flex items-center gap-1.5 bg-[#1E3B2B] text-white border border-[#C39B54]/40 text-sm font-semibold px-3.5 py-2 rounded-full hover:bg-[#142A1E] transition-all duration-150 active:scale-95 shadow-xs whitespace-nowrap shrink-0"
                     >
-                      Admin Panel
+                      <LayoutDashboard size={14} className="text-[#C39B54] shrink-0" />
+                      <span>Admin Panel</span>
                     </Link>
                   ) : null}
                   <button
@@ -229,17 +231,19 @@ export default function UserNavbar() {
                   <Link
                     href="/super-admin"
                     onClick={() => setMobileOpen(false)}
-                    className="w-full flex items-center justify-center gap-2 bg-[#C39B54] text-stone-950 text-sm font-bold px-4 py-2.5 rounded-lg mt-2 shadow-xs"
+                    className="w-full flex items-center justify-center gap-2 bg-[#1E3B2B] text-white border border-[#C39B54]/40 text-sm font-semibold px-4 py-2.5 rounded-full mt-2 shadow-xs"
                   >
-                    👑 Super Admin Portal
+                    <ShieldCheck size={16} className="text-[#C39B54]" />
+                    <span>Super Admin</span>
                   </Link>
                 ) : isAdminEmail(user.email) ? (
                   <Link
                     href="/admin-dashboard"
                     onClick={() => setMobileOpen(false)}
-                    className="w-full flex items-center justify-center gap-2 bg-secondary text-white text-sm font-600 px-4 py-2.5 rounded-lg mt-2"
+                    className="w-full flex items-center justify-center gap-2 bg-[#1E3B2B] text-white border border-[#C39B54]/40 text-sm font-semibold px-4 py-2.5 rounded-full mt-2 shadow-xs"
                   >
-                    Admin Panel
+                    <LayoutDashboard size={16} className="text-[#C39B54]" />
+                    <span>Admin Panel</span>
                   </Link>
                 ) : null}
                 <button

@@ -2,7 +2,11 @@
 
 import React, { useState, useEffect } from 'react';
 import SuperAdminLayout from '@/app/super-admin/components/SuperAdminLayout';
+import AdminLayout from '@/app/admin-dashboard/components/AdminLayout';
+import { isSuperAdminEmail } from '@/lib/adminAuth';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { getAdminAuthHeaders } from '@/lib/adminFirestore';
 import { toast } from 'sonner';
 import {
   Globe,
@@ -174,7 +178,15 @@ const ALL_AI_BOTS = [
 ];
 
 export default function AdminSeoPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const router = useRouter();
+
+  // Strictly restrict SEO & AI Ranking to Super Admins only
+  useEffect(() => {
+    if (!authLoading && (!user || !isSuperAdminEmail(user.email))) {
+      router.replace('/admin-dashboard');
+    }
+  }, [user, authLoading, router]);
   const [activeTab, setActiveTab] = useState<'rankings' | 'global' | 'pages' | 'ai' | 'schema' | 'crawlers' | 'tools'>('rankings');
   const [pageViewMode, setPageViewMode] = useState<'split' | 'editor' | 'preview'>('split');
   const [loading, setLoading] = useState(true);
@@ -317,9 +329,10 @@ export default function AdminSeoPage() {
   const handleSave = async () => {
     setSaving(true);
     try {
+      const headers = await getAdminAuthHeaders();
       const res = await fetch('/api/seo', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(seo),
       });
 
@@ -562,9 +575,9 @@ export default function AdminSeoPage() {
   });
 
   const selectedPage = seo.pages[selectedPageIndex] || seo.pages[0];
+  const isSuperAdmin = isSuperAdminEmail(user?.email);
 
-  return (
-    <SuperAdminLayout activeTab="seo">
+  const pageContent = (
       <div className="space-y-4 max-w-[1600px] mx-auto">
         
         {/* SLEEK, COMPACT UNIFIED SEO EXECUTIVE HEADER */}
@@ -2935,6 +2948,7 @@ export default function AdminSeoPage() {
           </div>
         )}
       </div>
-    </SuperAdminLayout>
   );
+
+  return <SuperAdminLayout activeTab="seo">{pageContent}</SuperAdminLayout>;
 }

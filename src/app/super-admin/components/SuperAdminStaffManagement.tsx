@@ -25,6 +25,7 @@ import { SUPER_ADMIN_EMAILS, registerDynamicAdminEmails } from '@/lib/adminAuth'
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
+import { getAdminAuthHeaders } from '@/lib/adminFirestore';
 import { toast } from 'sonner';
 
 export interface AdminStaff {
@@ -164,9 +165,10 @@ export default function SuperAdminStaffManagement() {
   const persistStaffList = async (updated: AdminStaff[]) => {
     setIsSaving(true);
     try {
+      const headers = await getAdminAuthHeaders();
       const res = await fetch('/api/super-admin/update-credentials', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           action: 'sync_all',
           staffList: updated,
@@ -234,9 +236,10 @@ export default function SuperAdminStaffManagement() {
     setIsSaving(true);
 
     try {
+      const headers = await getAdminAuthHeaders();
       const res = await fetch('/api/super-admin/update-credentials', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           action: 'update',
           oldEmail: cleanOldEmail,
@@ -312,9 +315,10 @@ export default function SuperAdminStaffManagement() {
     setIsSaving(true);
 
     try {
+      const headers = await getAdminAuthHeaders();
       const res = await fetch('/api/super-admin/update-credentials', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           action: 'add',
           oldEmail: cleanEmail,
@@ -380,9 +384,10 @@ export default function SuperAdminStaffManagement() {
     setIsSaving(true);
 
     try {
+      const headers = await getAdminAuthHeaders();
       const res = await fetch('/api/super-admin/update-credentials', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ action: 'delete', oldEmail: targetEmail }),
       });
 
@@ -619,9 +624,9 @@ export default function SuperAdminStaffManagement() {
 
       {/* Edit Staff Modal */}
       {editingStaff && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl border border-border">
-            <div className="flex items-center justify-between border-b border-border pb-3">
+        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-3 sm:p-6 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl max-h-[88vh] flex flex-col overflow-hidden border border-border">
+            <div className="flex items-center justify-between border-b border-border px-6 py-4 shrink-0 bg-white">
               <div className="flex items-center gap-2">
                 <div className="w-9 h-9 rounded-xl bg-[#1E3B2B]/10 text-[#1E3B2B] flex items-center justify-center">
                   <Edit size={18} />
@@ -640,7 +645,7 @@ export default function SuperAdminStaffManagement() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveStaffEdits} className="space-y-4 text-xs">
+            <form onSubmit={handleSaveStaffEdits} className="space-y-4 text-xs flex-1 overflow-y-auto px-6 py-4">
               {/* 1. Editable Administrator Email */}
               <div>
                 <label className="block text-gray-700 font-bold mb-1 flex items-center justify-between">
@@ -775,9 +780,9 @@ export default function SuperAdminStaffManagement() {
 
       {/* Add Staff Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-3xl p-6 max-w-lg w-full space-y-4 shadow-2xl border border-border">
-            <div className="flex items-center justify-between border-b border-border pb-3">
+        <div className="fixed inset-0 bg-black/60 z-[100] flex items-center justify-center p-3 sm:p-6 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl max-h-[88vh] flex flex-col overflow-hidden border border-border">
+            <div className="flex items-center justify-between border-b border-border px-6 py-4 shrink-0 bg-white">
               <div className="flex items-center gap-2">
                 <div className="w-9 h-9 rounded-xl bg-[#1E3B2B]/10 text-[#1E3B2B] flex items-center justify-center">
                   <UserPlus size={18} />
@@ -796,7 +801,7 @@ export default function SuperAdminStaffManagement() {
               </button>
             </div>
 
-            <form onSubmit={handleAddStaff} className="space-y-4 text-xs">
+            <form onSubmit={handleAddStaff} className="space-y-4 text-xs flex-1 overflow-y-auto px-6 py-4">
               <div>
                 <label className="block text-gray-700 font-bold mb-1">Administrator Email</label>
                 <div className="relative">
@@ -902,7 +907,7 @@ export default function SuperAdminStaffManagement() {
 
       {/* Delete Staff Confirmation Modal */}
       {deletingStaff && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/50 z-[100] flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl text-center">
             <div className="w-12 h-12 rounded-full bg-red-50 text-red-600 flex items-center justify-center mx-auto">
               <Trash2 className="w-6 h-6" />

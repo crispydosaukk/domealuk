@@ -39,8 +39,9 @@ import {
   Monitor,
   Star,
 } from 'lucide-react';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { adminSetDoc } from '@/lib/adminFirestore';
 import { useAuth } from '@/context/AuthContext';
 import { toast } from 'sonner';
 import {
@@ -837,12 +838,13 @@ export default function AdminLocationsClient() {
   const handleSaveAll = async () => {
     setSaving(true);
     try {
-      await setDoc(
-        doc(db, 'settings', 'locations_cms'),
+      await adminSetDoc(
+        'settings',
+        'locations_cms',
         {
           locations,
           hubConfig,
-          updatedAt: new Date(),
+          updatedAt: new Date().toISOString(),
           updatedBy: user?.email || 'Super Admin',
         },
         { merge: true }

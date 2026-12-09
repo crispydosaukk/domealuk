@@ -17,16 +17,17 @@ import { toast } from 'sonner';
 import {
   collection,
   onSnapshot,
-  addDoc,
-  updateDoc,
-  deleteDoc,
-  doc,
-  serverTimestamp,
   query,
   orderBy,
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
+import {
+  adminAddDoc,
+  adminUpdateDoc,
+  adminDeleteDoc,
+  ADMIN_SERVER_TIMESTAMP,
+} from '@/lib/adminFirestore';
 import Image from 'next/image';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail } from '@/lib/adminAuth';
@@ -423,18 +424,18 @@ export default function MenuTab() {
         const newUrls = await uploadImages(editingItem.id);
         payload.images = [...existingImages, ...newUrls];
         payload.subItems = await uploadSubItemsImages(editingItem.id);
-        payload.updatedAt = serverTimestamp();
-        await updateDoc(doc(db, 'menuItems', editingItem.id), payload);
+        payload.updatedAt = ADMIN_SERVER_TIMESTAMP;
+        await adminUpdateDoc('menuItems', editingItem.id, payload);
         toast.success(`"${data.name}" updated`);
       } else {
         // Create doc first to get ID, then upload images
         payload.images = [];
         payload.subItems = [];
-        payload.createdAt = serverTimestamp();
-        const docRef = await addDoc(collection(db, 'menuItems'), payload);
+        payload.createdAt = ADMIN_SERVER_TIMESTAMP;
+        const docRef = await adminAddDoc('menuItems', payload);
         const newUrls = await uploadImages(docRef.id);
         const finalSubItems = await uploadSubItemsImages(docRef.id);
-        await updateDoc(doc(db, 'menuItems', docRef.id), {
+        await adminUpdateDoc('menuItems', docRef.id, {
           images: newUrls,
           subItems: finalSubItems,
         });
@@ -453,9 +454,9 @@ export default function MenuTab() {
 
   const toggleActive = async (item: MenuItem) => {
     try {
-      await updateDoc(doc(db, 'menuItems', item.id), {
+      await adminUpdateDoc('menuItems', item.id, {
         active: !item.active,
-        updatedAt: serverTimestamp(),
+        updatedAt: ADMIN_SERVER_TIMESTAMP,
       });
       toast.success(`"${item.name}" ${item.active ? 'deactivated' : 'activated'}`);
     } catch {
@@ -466,7 +467,7 @@ export default function MenuTab() {
   const confirmDelete = async (id: string) => {
     const item = items.find((i) => i.id === id);
     try {
-      await deleteDoc(doc(db, 'menuItems', id));
+      await adminDeleteDoc('menuItems', id);
       setDeleteConfirm(null);
       toast.success(`"${item?.name}" removed`);
     } catch {

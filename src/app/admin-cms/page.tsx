@@ -5,8 +5,9 @@ import { useRouter } from 'next/navigation';
 import AdminLayout from '@/app/admin-dashboard/components/AdminLayout';
 import { useAuth } from '@/context/AuthContext';
 import { isAdminEmail, isSuperAdminEmail } from '@/lib/adminAuth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { adminSetDoc } from '@/lib/adminFirestore';
 import { toast } from 'sonner';
 import {
   Layout,
@@ -353,12 +354,20 @@ export default function AdminCmsPage() {
     }));
   };
 
-  // Save all changes to Firestore
+  // Save all changes to Firestore via authenticated Admin API
   const handleSave = async () => {
     setSaving(true);
     try {
-      await setDoc(doc(db, 'settings', 'global'), content, { merge: true });
-      toast.success('All page and email content updated successfully! 🎉');
+      await adminSetDoc('settings', 'global', content, { merge: true });
+      const tabLabels: Record<string, string> = {
+        homepage: 'Homepage sections',
+        faq: 'FAQs',
+        privacy: 'Privacy Policy',
+        terms: 'Terms & Conditions',
+        emails: 'Dynamic email templates',
+        other: 'How to Heat & Deals content',
+      };
+      toast.success(`${tabLabels[activeTab] || 'Content'} updated successfully! 🎉`);
     } catch (err: any) {
       console.error('Error saving CMS content:', err);
       toast.error(err.message || 'Failed to save CMS changes.');

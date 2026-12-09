@@ -1,12 +1,18 @@
 import React from 'react';
 import { DEFAULT_SEO_SETTINGS } from '@/lib/seo-defaults';
+import { getDynamicSeoSettings } from '@/lib/dynamic-seo';
 
 interface JsonLdProps {
   customSchema?: Record<string, any>;
 }
 
-export default function JsonLd({ customSchema }: JsonLdProps) {
-  const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || DEFAULT_SEO_SETTINGS.siteUrl;
+export default async function JsonLd({ customSchema }: JsonLdProps) {
+  const settings = customSchema ? DEFAULT_SEO_SETTINGS : await getDynamicSeoSettings();
+  const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL || settings.siteUrl || DEFAULT_SEO_SETTINGS.siteUrl;
+  const orgName = settings.organizationName || DEFAULT_SEO_SETTINGS.organizationName;
+  const orgLegal = settings.organizationLegalName || DEFAULT_SEO_SETTINGS.organizationLegalName;
+  const ogImg = settings.defaultOgImage || DEFAULT_SEO_SETTINGS.defaultOgImage;
+  const resolvedOgImg = ogImg.startsWith('http') ? ogImg : `${BASE_URL}${ogImg.startsWith('/') ? ogImg : `/${ogImg}`}`;
 
   const defaultGraph = {
     '@context': 'https://schema.org',
@@ -14,55 +20,55 @@ export default function JsonLd({ customSchema }: JsonLdProps) {
       {
         '@type': 'Organization',
         '@id': `${BASE_URL}/#organization`,
-        name: DEFAULT_SEO_SETTINGS.organizationName,
-        alternateName: [DEFAULT_SEO_SETTINGS.organizationLegalName, 'Veg Sri Lalitha'],
+        name: orgName,
+        alternateName: [orgLegal, 'Veg Sri Lalitha'],
         url: BASE_URL,
         logo: {
           '@type': 'ImageObject',
           url: `${BASE_URL}/DOMEAL_Logo.png`,
-          caption: `${DEFAULT_SEO_SETTINGS.organizationName} Logo`,
+          caption: `${orgName} Logo`,
         },
-        image: `${BASE_URL}${DEFAULT_SEO_SETTINGS.defaultOgImage}`,
-        description: DEFAULT_SEO_SETTINGS.defaultDescription,
-        email: DEFAULT_SEO_SETTINGS.supportEmail,
+        image: resolvedOgImg,
+        description: settings.defaultDescription || DEFAULT_SEO_SETTINGS.defaultDescription,
+        email: settings.supportEmail || DEFAULT_SEO_SETTINGS.supportEmail,
         contactPoint: {
           '@type': 'ContactPoint',
           contactType: 'customer service',
-          email: DEFAULT_SEO_SETTINGS.supportEmail,
-          telephone: DEFAULT_SEO_SETTINGS.supportPhone,
+          email: settings.supportEmail || DEFAULT_SEO_SETTINGS.supportEmail,
+          telephone: settings.supportPhone || DEFAULT_SEO_SETTINGS.supportPhone,
           areaServed: 'GB',
           availableLanguage: ['en', 'hi', 'te'],
         },
         address: {
           '@type': 'PostalAddress',
-          addressLocality: DEFAULT_SEO_SETTINGS.addressCity,
-          addressRegion: DEFAULT_SEO_SETTINGS.addressRegion,
-          addressCountry: DEFAULT_SEO_SETTINGS.addressCountry,
+          addressLocality: settings.addressCity || DEFAULT_SEO_SETTINGS.addressCity,
+          addressRegion: settings.addressRegion || DEFAULT_SEO_SETTINGS.addressRegion,
+          addressCountry: settings.addressCountry || DEFAULT_SEO_SETTINGS.addressCountry,
         },
-        sameAs: Object.values(DEFAULT_SEO_SETTINGS.socialLinks).filter(Boolean),
+        sameAs: Object.values(settings.socialLinks || DEFAULT_SEO_SETTINGS.socialLinks).filter(Boolean),
       },
       {
         '@type': ['FoodEstablishment', 'Restaurant'],
         '@id': `${BASE_URL}/#restaurant`,
-        name: `${DEFAULT_SEO_SETTINGS.organizationName} — Indian Tiffin & Meal Delivery London`,
+        name: `${orgName} — Indian Tiffin & Meal Delivery London`,
         url: BASE_URL,
-        image: `${BASE_URL}${DEFAULT_SEO_SETTINGS.defaultOgImage}`,
-        servesCuisine: DEFAULT_SEO_SETTINGS.cuisineTypes,
-        priceRange: DEFAULT_SEO_SETTINGS.priceRange,
-        currenciesAccepted: DEFAULT_SEO_SETTINGS.currency,
+        image: resolvedOgImg,
+        servesCuisine: settings.cuisineTypes?.length ? settings.cuisineTypes : DEFAULT_SEO_SETTINGS.cuisineTypes,
+        priceRange: settings.priceRange || DEFAULT_SEO_SETTINGS.priceRange,
+        currenciesAccepted: settings.currency || DEFAULT_SEO_SETTINGS.currency,
         paymentAccepted: 'Credit Card, Debit Card, Apple Pay, Google Pay, Worldpay, Stripe',
         address: {
           '@type': 'PostalAddress',
-          addressLocality: DEFAULT_SEO_SETTINGS.addressCity,
-          addressRegion: DEFAULT_SEO_SETTINGS.addressRegion,
-          addressCountry: DEFAULT_SEO_SETTINGS.addressCountry,
+          addressLocality: settings.addressCity || DEFAULT_SEO_SETTINGS.addressCity,
+          addressRegion: settings.addressRegion || DEFAULT_SEO_SETTINGS.addressRegion,
+          addressCountry: settings.addressCountry || DEFAULT_SEO_SETTINGS.addressCountry,
         },
         geo: {
           '@type': 'GeoCoordinates',
           latitude: '51.5074',
           longitude: '-0.1278',
         },
-        areaServed: DEFAULT_SEO_SETTINGS.servicedAreas.map((area) => ({
+        areaServed: (settings.servicedAreas?.length ? settings.servicedAreas : DEFAULT_SEO_SETTINGS.servicedAreas).map((area) => ({
           '@type': 'AdministrativeArea',
           name: area,
         })),
@@ -88,8 +94,8 @@ export default function JsonLd({ customSchema }: JsonLdProps) {
         '@type': 'WebSite',
         '@id': `${BASE_URL}/#website`,
         url: BASE_URL,
-        name: DEFAULT_SEO_SETTINGS.organizationName,
-        description: DEFAULT_SEO_SETTINGS.defaultDescription,
+        name: orgName,
+        description: settings.defaultDescription || DEFAULT_SEO_SETTINGS.defaultDescription,
         publisher: {
           '@id': `${BASE_URL}/#organization`,
         },
@@ -98,8 +104,8 @@ export default function JsonLd({ customSchema }: JsonLdProps) {
       {
         '@type': 'FAQPage',
         '@id': `${BASE_URL}/#faq`,
-        name: 'DoMeal Frequently Asked Questions & Brand Knowledge',
-        mainEntity: (DEFAULT_SEO_SETTINGS.aiFaqs || []).map((faq) => ({
+        name: `${orgName} Frequently Asked Questions & Brand Knowledge`,
+        mainEntity: (settings.aiFaqs || DEFAULT_SEO_SETTINGS.aiFaqs || []).map((faq) => ({
           '@type': 'Question',
           name: faq.question,
           acceptedAnswer: {

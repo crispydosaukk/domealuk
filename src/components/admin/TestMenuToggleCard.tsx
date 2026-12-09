@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { getApiUrl } from '@/lib/api';
+import { getAdminAuthHeaders } from '@/lib/adminFirestore';
 
 export default function TestMenuToggleCard() {
   const [isActive, setIsActive] = useState<boolean | null>(null);
@@ -36,9 +37,10 @@ export default function TestMenuToggleCard() {
   const handleToggle = async () => {
     setLoading(true);
     try {
+      const headers = await getAdminAuthHeaders();
       const res = await fetch(getApiUrl('/api/admin/toggle-test-menu'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ active: !isActive }),
       });
       const data = await res.json();

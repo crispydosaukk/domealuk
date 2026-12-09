@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { dbAdmin } from '@/lib/firebase-admin';
+import { verifyAdminRequest } from '@/lib/serverAdminAuth';
 
 export async function GET() {
   try {
@@ -18,6 +19,11 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
+    const authResult = await verifyAdminRequest(req, true);
+    if (!authResult.ok) {
+      return authResult.response;
+    }
+
     const { config, updatedBy } = await req.json();
 
     if (!config || typeof config !== 'object') {
